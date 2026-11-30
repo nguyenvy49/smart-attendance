@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smart_attendance_postgres
+    environment:
+      POSTGRES_DB: smart_attendance
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - smart_attendance_net
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ai
+    container_name: smart_attendance_ai
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    networks:
+      - smart_attendance_net
+
+  backend-net:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: smart_attendance_backend
+    ports:
+      - "5000:5000"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - DatabaseProvider=PostgreSql
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=smart_attendance;Username=postgres;Password=postgres
+      - AiService__BaseUrl=http://ai-service:8000
+    volumes:
+      - ./backend_storage:/app/wwwroot/evidence
+    depends_on:
+      - postgres
+      - ai-service
+    restart: unless-stopped
+    networks:
+      - smart_attendance_net
+
+  frontend-next:
+    build:
+      context: ./frontend-next
+      dockerfile: Dockerfile
+    container_name: smart_attendance_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000
+    depends_on:
+      - backend-net
+    restart: unless-stopped
+    networks:
+      - smart_attendance_net
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  smart_attendance_net:
+    driver: bridge
