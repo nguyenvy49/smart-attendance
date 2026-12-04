@@ -13,12 +13,4 @@ namespace SmartAttendance.Core.Entities.Identity
         public Guid? StudentId { get; set; }
         public Student? Student { get; set; }
     }
-
-    public class ApplicationRole : IdentityRole<Guid>
-    {
-        public ApplicationRole() : base() { }
-        public ApplicationRole(string roleName) : base(roleName) { }
-        public string? Description { get; set; }
-    }
 }
-

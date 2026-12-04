@@ -46,5 +46,17 @@ namespace SmartAttendance.Application.Interfaces
         Task<byte[]> ExportClassAttendanceSummaryToExcelAsync(Guid classroomId);
         Task<int> ImportStudentsFromExcelAsync(Guid classroomId, Stream excelStream);
     }
+
+    public interface IQrTokenService
+    {
+        SmartAttendance.Application.DTOs.DynamicQrTokenDto GenerateDynamicToken(Guid sessionId, int validitySeconds = 25);
+        bool ValidateDynamicToken(Guid sessionId, string token, out string? errorMessage);
+    }
+
+    public interface INotificationService
+    {
+        Task<bool> SendSessionCloseSummaryEmailAsync(SmartAttendance.Application.DTOs.SessionCloseSummaryDto summary, string? recipientEmail = null);
+        Task<bool> SendAbsenceWarningAlertAsync(SmartAttendance.Application.DTOs.AbsentStudentDto student, string subjectName, DateTime sessionDate);
+    }
 }
 

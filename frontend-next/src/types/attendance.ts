@@ -30,6 +30,9 @@ export interface AttendanceResult {
 export interface AttendanceFrameRequest {
   sessionId: EntityId;
   imageBase64: string;
+  qrToken?: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface ManualCheckInDto {
@@ -50,4 +53,52 @@ export interface AttendanceRecord {
   isVerified: boolean;
   isManualCheckIn: boolean;
   reviewStatus: AttendanceReviewStatus;
+}
+
+export interface OpenGateAttendanceResult {
+  success: boolean;
+  decision: number;
+  reviewStatus: number;
+  studentId?: EntityId;
+  studentCode?: string;
+  fullName?: string;
+  classCode?: string;
+  className?: string;
+  similarityScore: number;
+  livenessScore: number;
+  assignedSessionId?: EntityId;
+  subjectName?: string;
+  roomNumber?: string;
+  checkInType: 'SESSION_CHECKIN' | 'CAMPUS_GATE_PASS';
+  message: string;
+}
+
+export interface AbsentStudent {
+  studentId: EntityId;
+  studentCode: string;
+  fullName: string;
+  email: string;
+  cumulativeAbsenceCount: number;
+  totalSessionsCount: number;
+  absenceRate: number;
+  isHighRisk: boolean;
+}
+
+export interface SessionCloseSummary {
+  sessionId: EntityId;
+  subjectName: string;
+  subjectCode: string;
+  classCode: string;
+  className: string;
+  roomNumber: string;
+  sessionDate: IsoDateString;
+  totalStudents: number;
+  totalPresent: number;
+  totalAbsent: number;
+  totalPending: number;
+  attendanceRate: number;
+  absentStudents: AbsentStudent[];
+  highRiskStudents: AbsentStudent[];
+  alertsDispatched: number;
+  message: string;
 }

@@ -41,6 +41,7 @@ import { getApiBaseUrl } from '@/lib/api';
 function EdgeCameraContent() {
   const searchParams = useSearchParams();
   const sessionParam = searchParams.get('session');
+  const qrTokenParam = searchParams.get('qrToken');
 
   const { success, error, warning, info } = useToast();
   const dispatch = useAppDispatch();
@@ -262,6 +263,7 @@ function EdgeCameraContent() {
     const payload: AttendanceFrameRequest = {
       sessionId: targetSession,
       imageBase64,
+      qrToken: qrTokenParam || undefined,
     };
 
     setIsProcessing(true);

@@ -1,10 +1,11 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
-import { Session, getErrorMessage } from '@/types';
+import { Session, SessionCloseSummary, getErrorMessage } from '@/types';
 import { getApiBaseUrl } from '@/lib/api';
 
 interface SessionState {
   items: Session[];
   selectedSessionId: string;
+  lastCloseSummary: SessionCloseSummary | null;
   loading: boolean;
   error: string | null;
 }
@@ -12,6 +13,7 @@ interface SessionState {
 const initialState: SessionState = {
   items: [],
   selectedSessionId: '',
+  lastCloseSummary: null,
   loading: false,
   error: null,
 };
@@ -31,6 +33,25 @@ export const fetchSessions = createAsyncThunk<Session[], void, { rejectValue: st
   }
 );
 
+export const closeSession = createAsyncThunk<SessionCloseSummary, string, { rejectValue: string }>(
+  'sessions/closeSession',
+  async (sessionId, { rejectWithValue }) => {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/sessions/${sessionId}/close`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(data.message || 'Không thể kết thúc phiên điểm danh');
+      }
+      const data = await res.json();
+      return data.summary as SessionCloseSummary;
+    } catch (err: unknown) {
+      return rejectWithValue(getErrorMessage(err));
+    }
+  }
+);
+
 export const sessionSlice = createSlice({
   name: 'sessions',
   initialState,
@@ -43,6 +64,9 @@ export const sessionSlice = createSlice({
       if (sess) {
         sess.totalPresent += 1;
       }
+    },
+    clearCloseSummary: (state) => {
+      state.lastCloseSummary = null;
     },
   },
   extraReducers: (builder) => {
@@ -61,9 +85,16 @@ export const sessionSlice = createSlice({
       .addCase(fetchSessions.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload || 'Lỗi không xác định';
+      })
+      .addCase(closeSession.fulfilled, (state, action) => {
+        state.lastCloseSummary = action.payload;
+        const sess = state.items.find((s) => s.id === action.payload.sessionId);
+        if (sess) {
+          sess.status = 2; // Closed
+        }
       });
   },
 });
 
-export const { setSelectedSessionId, incrementPresentCount } = sessionSlice.actions;
+export const { setSelectedSessionId, incrementPresentCount, clearCloseSummary } = sessionSlice.actions;
 export default sessionSlice.reducer;

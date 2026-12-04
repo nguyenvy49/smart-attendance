@@ -114,6 +114,34 @@ namespace SmartAttendance.Application.DTOs
     {
         public Guid SessionId { get; set; }
         public string ImageBase64 { get; set; } = string.Empty;
+        public string? QrToken { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+    }
+
+    public class DynamicQrTokenDto
+    {
+        public Guid SessionId { get; set; }
+        public string Token { get; set; } = string.Empty;
+        public long Timestamp { get; set; }
+        public int ExpiresInSeconds { get; set; } = 25;
+        public DateTime ValidUntil { get; set; }
+        public string SecurityMode { get; set; } = "DYNAMIC_TOTP_HMAC256";
+    }
+
+    public class RealtimeAttendanceEventDto
+    {
+        public Guid SessionId { get; set; }
+        public Guid? StudentId { get; set; }
+        public string? StudentCode { get; set; }
+        public string? FullName { get; set; }
+        public DecisionStatus Status { get; set; } = DecisionStatus.Present;
+        public float SimilarityScore { get; set; }
+        public float LivenessScore { get; set; }
+        public DateTime CheckInTime { get; set; }
+        public string VerificationMethod { get; set; } = "FACIAL_RECOGNITION";
+        public bool FlaggedForReview { get; set; }
+        public string Message { get; set; } = string.Empty;
     }
 
     public class AttendanceProcessResultDto
@@ -190,5 +218,71 @@ namespace SmartAttendance.Application.DTOs
         public int PresentCount { get; set; }
         public int TotalCount { get; set; }
         public float Rate => TotalCount > 0 ? (float)PresentCount / TotalCount * 100 : 0;
+    }
+
+    // Phase 2: Scalability & Automation DTOs
+    public class OpenGateFrameRequest
+    {
+        public string ImageBase64 { get; set; } = string.Empty;
+        public string? DeviceSource { get; set; } = "open_campus_gate";
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+    }
+
+    public class OpenGateAttendanceResultDto
+    {
+        public bool Success { get; set; }
+        public DecisionStatus Decision { get; set; }
+        public ReviewStatus ReviewStatus { get; set; }
+        public Guid? StudentId { get; set; }
+        public string? StudentCode { get; set; }
+        public string? FullName { get; set; }
+        public string? ClassCode { get; set; }
+        public string? ClassName { get; set; }
+        public float SimilarityScore { get; set; }
+        public float LivenessScore { get; set; }
+        public Guid? AssignedSessionId { get; set; }
+        public string? SubjectName { get; set; }
+        public string? RoomNumber { get; set; }
+        public string CheckInType { get; set; } = "SESSION_CHECKIN"; // SESSION_CHECKIN or CAMPUS_GATE_PASS
+        public string Message { get; set; } = string.Empty;
+    }
+
+    public class SessionCloseSummaryDto
+    {
+        public Guid SessionId { get; set; }
+        public string SubjectName { get; set; } = string.Empty;
+        public string SubjectCode { get; set; } = string.Empty;
+        public string ClassCode { get; set; } = string.Empty;
+        public string ClassName { get; set; } = string.Empty;
+        public string RoomNumber { get; set; } = string.Empty;
+        public DateTime SessionDate { get; set; }
+        public int TotalStudents { get; set; }
+        public int TotalPresent { get; set; }
+        public int TotalAbsent { get; set; }
+        public int TotalPending { get; set; }
+        public double AttendanceRate { get; set; }
+        public List<AbsentStudentDto> AbsentStudents { get; set; } = new();
+        public List<AbsentStudentDto> HighRiskStudents { get; set; } = new();
+        public int AlertsDispatched { get; set; }
+        public string Message { get; set; } = string.Empty;
+    }
+
+    public class AbsentStudentDto
+    {
+        public Guid StudentId { get; set; }
+        public string StudentCode { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public int CumulativeAbsenceCount { get; set; }
+        public int TotalSessionsCount { get; set; }
+        public double AbsenceRate { get; set; }
+        public bool IsHighRisk { get; set; }
+    }
+
+    public class BatchAlertRequestDto
+    {
+        public Guid SessionId { get; set; }
+        public string? CustomMessage { get; set; }
     }
 }

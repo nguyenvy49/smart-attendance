@@ -9,345 +9,304 @@ import {
   Lock,
   Cpu,
   ShieldCheck,
-  CheckCircle2,
   ArrowRight,
-  Sparkles,
   Smartphone,
-  Eye,
-  Activity,
-  Zap,
-  Fingerprint
+  Radio,
+  QrCode,
+  Globe
 } from 'lucide-react';
 
 export default function HomePage() {
   const modules = [
     {
       title: 'Kiosk Điểm danh Trực tiếp',
-      code: 'M10 • M11',
-      desc: 'Quét khuôn mặt tốc độ cao, hỗ trợ đa khuôn mặt cùng lúc, liveness Fourier thụ động chống ảnh in và màn hình điện thoại.',
+      desc: 'Quét khuôn mặt tốc độ cao, hỗ trợ chế độ Theo Lớp Học và Cổng Trường 1:N toàn trường kèm SignalR thời gian thực.',
       href: '/kiosk',
       icon: Camera,
-      tag: '< 120ms / frame',
-      tagColor: 'bg-blue-50 text-blue-700 border-blue-200/80',
-      gradient: 'from-blue-600 to-indigo-600',
-    },
-    {
-      title: 'Edge Camera Điện thoại',
-      code: 'M5 • Edge',
-      desc: 'Biến camera điện thoại thành mắt đọc điểm danh di động thông minh, kết nối an toàn với máy chủ AI qua QR Code bảo mật.',
-      href: '/edge-camera',
-      icon: Smartphone,
-      tag: 'Edge Device',
-      tagColor: 'bg-sky-50 text-sky-700 border-sky-200/80',
-      gradient: 'from-sky-600 to-blue-600',
+      meta: 'ArcFace • 1:N Open-Gate',
+      iconBg: 'bg-blue-50 text-blue-600 border-blue-200/80',
+      accent: 'group-hover:border-blue-300',
     },
     {
       title: 'Đăng ký Sinh trắc 5 Góc',
-      code: 'M3 • M9',
-      desc: 'Quy trình Consent chuẩn pháp lý Nghị định 13, chụp 5 góc 3D, đánh giá độ nét và mã hóa AES-256 GCM trước khi lưu trữ.',
+      desc: 'Quy trình đồng thuận sinh trắc học chuẩn pháp lý, thu thập 5 góc mặt 3D, kiểm định độ nét và mã hóa AES-256-GCM.',
       href: '/enroll',
       icon: ScanFace,
-      tag: '5 Góc 3D Multi-angle',
-      tagColor: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
-      gradient: 'from-emerald-600 to-teal-600',
+      meta: '5 Góc 3D • AES-256-GCM',
+      iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-200/80',
+      accent: 'group-hover:border-emerald-300',
     },
     {
       title: 'Hàng chờ Duyệt Nghi vấn',
-      code: 'M7',
-      desc: 'Đối chiếu trực quan giữa ảnh bằng chứng tự động cắt từ camera và vector khuôn mặt gốc cho các ca có độ khớp trung bình.',
+      desc: 'Đối chiếu trực quan ảnh bằng chứng với hồ sơ sinh viên cho các lượt quét có độ tương đồng trung bình hoặc cảnh báo giả mạo.',
       href: '/reviews',
       icon: ShieldAlert,
-      tag: 'Review Queue',
-      tagColor: 'bg-amber-50 text-amber-700 border-amber-200/80',
-      gradient: 'from-amber-500 to-orange-600',
+      meta: 'Ma trận 3 tầng • Review Queue',
+      iconBg: 'bg-amber-50 text-amber-600 border-amber-200/80',
+      accent: 'group-hover:border-amber-300',
     },
     {
       title: 'Quản lý Lớp & Sinh viên',
-      code: 'M2 • M9',
-      desc: 'Quản lý danh mục lớp học, ca học, sinh viên, rút quyền consent tức thì và xuất/nhập Excel chuẩn đào tạo đại học.',
+      desc: 'Tổ chức lớp học phần, ca học, hồ sơ sinh viên, quản lý quyền sinh trắc học và nhập danh sách hàng loạt từ Excel.',
       href: '/classes',
       icon: Users,
-      tag: 'ClosedXML Sync',
-      tagColor: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
-      gradient: 'from-purple-600 to-indigo-600',
+      meta: 'PostgreSQL • Import Excel',
+      iconBg: 'bg-indigo-50 text-indigo-600 border-indigo-200/80',
+      accent: 'group-hover:border-indigo-300',
     },
     {
-      title: 'Phân tích & Cảnh báo Chuyên cần',
-      code: 'M13 • M14',
-      desc: 'Dashboard chuyên cần thông minh, heatmap hiện diện 7 ngày và tự động cảnh báo sinh viên vắng nhiều buổi liên tiếp.',
+      title: 'Dashboard Chuyên cần',
+      desc: 'Theo dõi tỷ lệ hiện diện trực tiếp qua SignalR, bản đồ nhiệt theo tuần và phát hiện sớm sinh viên có nguy cơ cấm thi.',
       href: '/dashboard',
       icon: BarChart3,
-      tag: 'Dự báo Cấm thi',
-      tagColor: 'bg-rose-50 text-rose-700 border-rose-200/80',
-      gradient: 'from-rose-500 to-pink-600',
+      meta: 'Live SignalR • Cảnh báo học vụ',
+      iconBg: 'bg-rose-50 text-rose-600 border-rose-200/80',
+      accent: 'group-hover:border-rose-300',
     },
     {
-      title: 'Báo cáo & Xuất Bảng Điểm',
-      code: 'M8',
-      desc: 'Xuất danh sách điểm danh theo ca học và bảng tổng kết chuyên cần toàn khóa định dạng chuẩn Excel (.xlsx).',
+      title: 'Báo cáo & Xuất Excel',
+      desc: 'Xuất bảng điểm danh theo từng ca học hoặc tổng kết chuyên cần cả học kỳ chuẩn Microsoft Excel (.xlsx) và gửi cảnh báo vắng.',
       href: '/reports',
       icon: FileSpreadsheet,
-      tag: 'Chuẩn Excel Mẫu Bộ GD',
-      tagColor: 'bg-teal-50 text-teal-700 border-teal-200/80',
-      gradient: 'from-teal-600 to-emerald-600',
+      meta: 'ClosedXML • Auto Alerts',
+      iconBg: 'bg-teal-50 text-teal-600 border-teal-200/80',
+      accent: 'group-hover:border-teal-300',
     },
   ];
 
-  const architecturalPillars = [
+  const pillars = [
     {
       title: 'Zero Face Photo Storage',
-      desc: 'Tuyệt đối không lưu ảnh khuôn mặt gốc, chỉ lưu trữ 512-chiều vector đặc trưng đã mã hóa bảo vệ quyền riêng tư người học.',
+      desc: 'Không lưu ảnh khuôn mặt gốc, chỉ lưu vector đặc trưng 512 chiều đã mã hóa bảo vệ quyền riêng tư.',
       icon: Lock,
-      tag: 'Bảo mật Quyền riêng tư',
-      color: 'bg-blue-50 text-blue-600 border-blue-200/90',
+      color: 'bg-blue-50 text-blue-600 border-blue-200/80',
     },
     {
-      title: 'Mã hóa AES-256 GCM',
-      desc: 'Toàn bộ vector sinh trắc học được bảo vệ bằng thuật toán mã hóa đối xứng AES-GCM chuẩn NIST & FIPS 140-3.',
-      icon: ShieldCheck,
-      tag: 'Chuẩn NIST & ISO',
-      color: 'bg-emerald-50 text-emerald-600 border-emerald-200/90',
+      title: 'Chống điểm danh hộ (QR 20s)',
+      desc: 'Mã QR động ký số HMAC-SHA256 xoay vòng mỗi 20 giây kết hợp Anti-Spoofing chống ảnh chụp màn hình.',
+      icon: QrCode,
+      color: 'bg-emerald-50 text-emerald-600 border-emerald-200/80',
     },
     {
-      title: 'Kiến trúc Phân tầng Edge-Cloud',
-      desc: 'Next.js Frontend + ASP.NET Core (.NET 9) Backend + Python FastAPI ArcFace AI Service tối ưu hóa cho quy mô lớn.',
+      title: 'Kiến trúc Edge-Cloud',
+      desc: 'Next.js Frontend + .NET 9 Web API (PostgreSQL & SignalR) + Python FastAPI InsightFace ArcFace.',
       icon: Cpu,
-      tag: 'Microservices .NET 9',
-      color: 'bg-indigo-50 text-indigo-600 border-indigo-200/90',
+      color: 'bg-indigo-50 text-indigo-600 border-indigo-200/80',
     },
   ];
 
   return (
-    <div className="space-y-12 pb-16">
-      {/* Hero Showcase Section */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-white via-blue-50/40 to-indigo-50/30 border border-slate-200/90 p-6 sm:p-10 shadow-xs">
-        {/* Ambient lighting glows */}
-        <div className="absolute top-0 right-1/4 w-[400px] h-[400px] bg-blue-300/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-1/4 w-[400px] h-[400px] bg-indigo-300/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="space-y-8 pb-8">
+      {/* Hero Command Banner */}
+      <section className="surface-card relative overflow-hidden p-6 sm:p-8 lg:p-10">
+        <div className="absolute -top-24 -right-24 w-80 h-80 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 left-1/3 w-72 h-72 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          {/* Left Copy & Actions */}
           <div className="lg:col-span-7 space-y-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-bold bg-white text-blue-700 border border-blue-200/90 shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              <span>Đề tài 1.5 • Hệ thống Điểm danh Hiện diện Thông minh</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200/80">
+              <Radio className="w-3.5 h-3.5 text-blue-600" />
+              <span>Hệ thống Điểm danh Sinh trắc học Thời gian thực</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 leading-[1.15]">
-              Nhận diện Khuôn mặt &{' '}
-              <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 bg-clip-text text-transparent">
-                Chống giả mạo Sinh trắc học
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 leading-[1.18]">
+              Nhận diện Khuôn mặt{' '}
+              <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+                ArcFace & Chống giả mạo
               </span>
             </h1>
 
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">
-              Giải pháp điểm danh tự động thế hệ mới kết hợp trí tuệ nhân tạo thị giác máy tính,
-              chống giả mạo thụ động (Passive Anti-Spoofing qua Fourier Transform & Texture Gradient)
-              và ma trận quyết định 3 cấp độ tuân thủ nghiêm ngặt chuẩn bảo vệ dữ liệu cá nhân.
+            <p className="text-sm text-slate-600 leading-relaxed max-w-xl">
+              Tự động hóa quy trình điểm danh lớp học và cổng trường 1:N với độ chính xác cao, tích hợp Passive Anti-Spoofing, mã QR động 20 giây và đồng bộ trực tiếp về Dashboard giảng viên qua SignalR.
             </p>
 
-            {/* Quick Actions */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/kiosk"
-                className="btn-primary-glow flex items-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-bold text-white shadow-sm cursor-pointer active:scale-95"
+                className="btn-primary-glow inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold text-white"
               >
                 <Camera className="w-4 h-4" />
-                <span>Mở Kiosk Điểm danh Trực tiếp</span>
+                <span>Mở Kiosk Điểm danh</span>
               </Link>
               <Link
                 href="/enroll"
-                className="flex items-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-semibold bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 shadow-2xs transition-all cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition-colors"
               >
                 <ScanFace className="w-4 h-4 text-emerald-600" />
-                <span>Đăng ký Mẫu 5 Góc</span>
+                <span>Đăng ký Sinh viên</span>
+              </Link>
+              <Link
+                href="/edge-camera"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50/70 hover:bg-blue-50 border border-blue-200/70 transition-colors"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span>Edge Mobile</span>
               </Link>
             </div>
 
-            {/* Mini Stats Bar */}
-            <div className="grid grid-cols-3 gap-3 pt-5 border-t border-slate-200/70">
-              <div className="p-3 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-                <div className="text-lg sm:text-xl font-black text-slate-900 font-mono tracking-tight">0.15%</div>
-                <div className="text-[10px] text-slate-500 font-semibold mt-0.5">Equal Error Rate (EER)</div>
+            {/* Clean KPI Strip */}
+            <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate-100">
+              <div>
+                <div className="text-xl font-extrabold font-mono text-slate-900 tabular-nums">512-D</div>
+                <div className="text-[11px] text-slate-500 font-medium mt-0.5">ArcFace Vector</div>
               </div>
-              <div className="p-3 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-                <div className="text-lg sm:text-xl font-black text-emerald-600 font-mono tracking-tight">0.000%</div>
-                <div className="text-[10px] text-slate-500 font-semibold mt-0.5">FAR tại T_high (0.75)</div>
+              <div>
+                <div className="text-xl font-extrabold font-mono text-emerald-600 tabular-nums">20s</div>
+                <div className="text-[11px] text-slate-500 font-medium mt-0.5">Dynamic TOTP QR</div>
               </div>
-              <div className="p-3 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-                <div className="text-lg sm:text-xl font-black text-blue-600 font-mono tracking-tight">512-D</div>
-                <div className="text-[10px] text-slate-500 font-semibold mt-0.5">ArcFace Embedding</div>
+              <div>
+                <div className="text-xl font-extrabold font-mono text-blue-600 tabular-nums">1:N</div>
+                <div className="text-[11px] text-slate-500 font-medium mt-0.5">Open-Gate Campus</div>
               </div>
             </div>
           </div>
 
-          {/* Right Hero Interactive AI Terminal Visual */}
-          <div className="lg:col-span-5 flex justify-center">
-            <div className="relative w-full max-w-sm aspect-square rounded-xl bg-white border border-slate-200 p-5 flex flex-col justify-between shadow-sm overflow-hidden group">
-              {/* Subtle background tech matrix */}
-              <div className="absolute inset-0 bg-[radial-gradient(#2563eb_1px,transparent_1px)] [background-size:18px_18px] opacity-10" />
+          {/* Right Compact Dark Biometric HUD */}
+          <div className="lg:col-span-5">
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-5 text-white shadow-lg relative overflow-hidden">
+              <div className="absolute inset-0 bg-[radial-gradient(rgba(59,130,246,0.18)_1px,transparent_1px)] [background-size:20px_20px] opacity-40" />
 
-              <div className="relative z-10 flex items-center justify-between text-xs font-mono text-slate-500">
-                <span className="flex items-center gap-2 text-emerald-600 font-bold">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                  </span>
-                  AI SCANNER LIVE
+              <div className="relative z-10 flex items-center justify-between text-[11px] font-mono mb-4">
+                <span className="inline-flex items-center gap-2 text-emerald-400 font-bold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  LIVE BIOMETRIC ENGINE
                 </span>
-                <span className="text-[10px] font-semibold text-slate-400">FPS: 30 • 1080p</span>
+                <span className="text-slate-400">ANTI-SPOOF v2</span>
               </div>
 
-              {/* Central Target Face Reticle */}
-              <div className="relative my-auto flex items-center justify-center">
-                <div className="relative w-40 h-48 rounded-xl bg-slate-50 border border-blue-500/40 shadow-xs flex items-center justify-center overflow-hidden">
-                  {/* Laser Sweeper */}
-                  <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-blue-500 to-transparent shadow-[0_0_10px_#3b82f6] animate-laser" />
-
-                  {/* Corner Reticle Accents */}
-                  <div className="absolute top-1.5 left-1.5 w-3.5 h-3.5 border-t-2 border-l-2 border-blue-600 rounded-tl-sm" />
-                  <div className="absolute top-1.5 right-1.5 w-3.5 h-3.5 border-t-2 border-r-2 border-blue-600 rounded-tr-sm" />
-                  <div className="absolute bottom-1.5 left-1.5 w-3.5 h-3.5 border-b-2 border-l-2 border-blue-600 rounded-bl-sm" />
-                  <div className="absolute bottom-1.5 right-1.5 w-3.5 h-3.5 border-b-2 border-r-2 border-blue-600 rounded-br-sm" />
-
-                  <ScanFace className="w-16 h-16 text-blue-500/25" />
-
-                  <div className="absolute bottom-2 inset-x-2 py-0.5 px-2 rounded-md bg-emerald-600 text-white text-center text-[10px] font-mono font-bold shadow-xs">
-                    MATCH: 98.4% • REAL FACE
+              {/* Target Reticle */}
+              <div className="relative my-3 flex items-center justify-center">
+                <div className="relative w-44 h-44 rounded-xl bg-slate-900/90 border border-blue-500/30 flex items-center justify-center overflow-hidden">
+                  <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_12px_#22d3ee] animate-laser" />
+                  <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-blue-400 rounded-tl-xs" />
+                  <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-blue-400 rounded-tr-xs" />
+                  <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-blue-400 rounded-bl-xs" />
+                  <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-blue-400 rounded-br-xs" />
+                  <ScanFace className="w-16 h-16 text-blue-400/30" />
+                  <div className="absolute bottom-2.5 inset-x-2.5 py-1 px-2 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-center text-[10px] font-mono font-bold">
+                    MATCH 98.4% • REAL
                   </div>
                 </div>
               </div>
 
-              <div className="relative z-10 flex items-center justify-between text-[10px] font-mono text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-200">
-                <span className="font-semibold text-slate-500">AES-256 GCM: ACTIVE</span>
-                <span className="text-blue-600 font-bold">PASSIVE LIVENESS</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Security Architecture Highlights */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {architecturalPillars.map((item, index) => {
-          const Icon = item.icon;
-          return (
-            <div
-              key={index}
-              className="p-5 rounded-xl bg-white border border-slate-200/90 hover:border-blue-300 transition-all duration-200 hover:shadow-md shadow-2xs group"
-            >
-              <div className="flex items-center justify-between mb-3.5">
-                <div className={`p-2.5 rounded-lg border ${item.color}`}>
-                  <Icon className="w-5 h-5" />
+              <div className="relative z-10 mt-4 grid grid-cols-2 gap-2 text-[10px] font-mono">
+                <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
+                  <span className="text-slate-400">CRYPTO</span>
+                  <span className="text-blue-400 font-bold">AES-256</span>
                 </div>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                  {item.tag}
-                </span>
+                <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
+                  <span className="text-slate-400">REALTIME</span>
+                  <span className="text-emerald-400 font-bold">SIGNALR</span>
+                </div>
               </div>
-              <h4 className="font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
-                {item.title}
-              </h4>
-              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed font-normal">
-                {item.desc}
-              </p>
             </div>
-          );
-        })}
-      </section>
-
-      {/* Edge Mobile Showcase Banner */}
-      <section className="relative overflow-hidden rounded-xl bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 p-6 sm:p-8 text-white shadow-lg border border-slate-800">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-5">
-          <div className="space-y-2.5 max-w-xl">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30">
-              <Smartphone className="w-3.5 h-3.5 text-blue-400" />
-              <span>MOBILE WIRELESS CLIENT (LAN / 4G)</span>
-            </div>
-            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-              Sử Dụng Camera Điện Thoại Điểm Danh Không Dây
-            </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Biến bất kỳ điện thoại iPhone hoặc Android thành một trạm nhận diện khuôn mặt di động tốc độ cao.
-              Chỉ cần mở camera quét mã QR để bắt đầu ngay tức thì, không cần cài đặt thêm ứng dụng.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Link
-              href="/edge-camera"
-              className="btn-emerald-glow inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold text-white shadow-md cursor-pointer active:scale-95"
-            >
-              <Camera className="w-4 h-4" />
-              <span>Mở Camera Edge Di Động</span>
-            </Link>
-            <Link
-              href="/kiosk"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-all cursor-pointer active:scale-95"
-            >
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>Vào Trạm Kiosk</span>
-            </Link>
           </div>
         </div>
       </section>
 
-      {/* System Modules Grid */}
-      <section className="space-y-5">
-        <div className="flex items-center justify-between">
+      {/* Balanced 3x2 Modules Bento Grid */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-              Các Phân hệ Tính năng
+            <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">
+              Phân hệ chức năng chính
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Đầy đủ 17 module chức năng theo tài liệu đặc tả Đề tài 1.5
+              Truy cập nhanh các công cụ vận hành, quản lý sinh trắc và báo cáo chuyên cần
             </p>
           </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200/80 font-semibold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Ready for production</span>
-          </div>
+          <Link
+            href="/dashboard"
+            className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700"
+          >
+            <span>Xem tổng quan số liệu</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {modules.map((feat, idx) => {
-            const Icon = feat.icon;
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {modules.map((mod) => {
+            const Icon = mod.icon;
             return (
               <Link
-                key={idx}
-                href={feat.href}
-                className="group p-5 rounded-xl bg-white border border-slate-200/90 hover:border-blue-400 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 shadow-2xs flex flex-col justify-between"
+                key={mod.href}
+                href={mod.href}
+                className={`surface-card surface-card-hover group p-5 flex flex-col justify-between ${mod.accent}`}
               >
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div className={`p-2.5 rounded-lg bg-gradient-to-r ${feat.gradient} text-white shadow-xs`}>
+                  <div className="flex items-center justify-between gap-3 mb-4">
+                    <div className={`w-10 h-10 rounded-xl border flex items-center justify-center ${mod.iconBg}`}>
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${feat.tagColor}`}>
-                      {feat.code}
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-slate-500 border border-slate-200/80">
+                      {mod.meta}
                     </span>
                   </div>
 
-                  <h3 className="font-bold text-base text-slate-900 group-hover:text-blue-600 transition-colors">
-                    {feat.title}
+                  <h3 className="font-bold text-[15px] text-slate-900 group-hover:text-blue-600 transition-colors">
+                    {mod.title}
                   </h3>
-
-                  <p className="text-xs text-slate-600 mt-2 leading-relaxed line-clamp-3 font-normal">
-                    {feat.desc}
+                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed line-clamp-2">
+                    {mod.desc}
                   </p>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-[10px] font-mono text-slate-400 font-semibold">
-                    {feat.tag}
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-400 group-hover:text-slate-600 transition-colors">
+                    Mở phân hệ
                   </span>
-                  <div className="flex items-center gap-1 font-bold text-blue-600 group-hover:translate-x-1 transition-transform">
-                    <span>Truy cập</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
                 </div>
               </Link>
             );
           })}
         </div>
+      </section>
+
+      {/* Architecture & Security Trust Strip */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {pillars.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.title} className="surface-card p-4 flex items-start gap-3.5">
+              <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${item.color}`}>
+                <Icon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-xs font-bold text-slate-900">{item.title}</h4>
+                <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                  {item.desc}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Compact Wireless Edge Banner */}
+      <section className="rounded-xl bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 border border-slate-800 p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-400/30 text-blue-300 flex items-center justify-center shrink-0">
+            <Globe className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">
+              Biến điện thoại thành thiết bị điểm danh Edge không dây
+            </h3>
+            <p className="text-xs text-slate-300 mt-0.5">
+              Quét mã QR động 20 giây từ Kiosk để điểm danh trực tiếp trên iOS/Android mà không cần cài ứng dụng.
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href="/edge-camera"
+          className="btn-emerald-glow inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white shrink-0"
+        >
+          <Smartphone className="w-4 h-4" />
+          <span>Mở Edge Camera</span>
+        </Link>
       </section>
     </div>
   );

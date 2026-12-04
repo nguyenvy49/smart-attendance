@@ -38,8 +38,7 @@ services:
       - "5000:5000"
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
-      - DatabaseProvider=PostgreSql
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=smart_attendance;Username=postgres;Password=postgres
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=smart_attendance;Port=5432;User Id=postgres;Password=postgres;Pooling=true;
       - AiService__BaseUrl=http://ai-service:8000
     volumes:
       - ./backend_storage:/app/wwwroot/evidence

@@ -9,6 +9,8 @@ namespace SmartAttendance.Services
         public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
         {
             services.AddSingleton<IBiometricCryptoService, BiometricCryptoService>();
+            services.AddSingleton<IQrTokenService, QrTokenService>();
+            services.AddSingleton<INotificationService, NotificationService>();
 
             services.AddHttpClient<IAiServiceClient, AiServiceClient>(client =>
             {

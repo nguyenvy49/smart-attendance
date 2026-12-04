@@ -17,7 +17,8 @@ namespace SmartAttendance.Core.Enums
     {
         Present = 1,        // Tier 1 (High >= 0.75 & Liveness >= 0.70)
         PendingReview = 2,  // Tier 2 (0.55 <= Sim < 0.75 OR Liveness failed)
-        Rejected = 3        // Tier 3 (Sim < 0.55)
+        Rejected = 3,       // Tier 3 (Sim < 0.55)
+        Absent = 4          // Auto-marked when session closes without check-in
     }
 
     public enum ReviewStatus

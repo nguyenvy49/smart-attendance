@@ -13,7 +13,15 @@ import {
   Zap,
   AlertTriangle,
   Smartphone,
-  QrCode
+  QrCode,
+  Globe,
+  Building2,
+  FileSpreadsheet,
+  Send,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  ShieldCheck
 } from 'lucide-react';
 import { useToast } from '@/components/common/Toast';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -24,23 +32,31 @@ import {
   AttendanceDecision,
   ManualCheckInDto,
   AttendanceFrameRequest,
+  SessionCloseSummary,
+  OpenGateAttendanceResult,
   getErrorMessage
 } from '@/types';
 import { useAppDispatch, useAppSelector } from '@/store';
-import { fetchSessions, setSelectedSessionId, incrementPresentCount } from '@/store/slices/sessionSlice';
-import { processAttendanceFrame, manualCheckIn, setIsScanning as setReduxIsScanning } from '@/store/slices/attendanceSlice';
+import { fetchSessions, setSelectedSessionId, incrementPresentCount, closeSession, clearCloseSummary } from '@/store/slices/sessionSlice';
+import { processAttendanceFrame, processOpenGateFrame, manualCheckIn, setIsScanning as setReduxIsScanning } from '@/store/slices/attendanceSlice';
+import { startHubConnection, joinSessionGroup, RealtimeAttendanceEvent } from '@/lib/signalr';
+import { getApiBaseUrl } from '@/lib/api';
 
 export default function KioskPage() {
   const { success, error, warning, info } = useToast();
   const dispatch = useAppDispatch();
 
-  const { items: sessions, selectedSessionId } = useAppSelector((state) => state.sessions);
-  const { lastResult, recentRecords, isScanning } = useAppSelector((state) => state.attendance);
+  const { items: sessions, selectedSessionId, lastCloseSummary } = useAppSelector((state) => state.sessions);
+  const { lastResult, lastOpenGateResult, recentRecords, isScanning } = useAppSelector((state) => state.attendance);
 
+  const [kioskMode, setKioskMode] = useState<'session' | 'open_gate'>('session');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [isManualModalOpen, setIsManualModalOpen] = useState<boolean>(false);
   const [isEdgeModalOpen, setIsEdgeModalOpen] = useState<boolean>(false);
+  const [isSummaryModalOpen, setIsSummaryModalOpen] = useState<boolean>(false);
+  const [isClosingSession, setIsClosingSession] = useState<boolean>(false);
+  const [isSendingAlerts, setIsSendingAlerts] = useState<boolean>(false);
   const [manualStudentCode, setManualStudentCode] = useState<string>('');
   const [manualReason, setManualReason] = useState<string>('Sinh viên đến muộn có phép');
 
@@ -95,6 +111,48 @@ export default function KioskPage() {
     };
   }, [dispatch]);
 
+  // Connect to SignalR AttendanceHub for real-time live events
+  useEffect(() => {
+    let active = true;
+
+    async function initSignalR() {
+      const connection = await startHubConnection();
+      if (!connection || !active) return;
+
+      if (selectedSessionId) {
+        await joinSessionGroup(selectedSessionId);
+      }
+
+      const handleAttendanceRecorded = (event: RealtimeAttendanceEvent) => {
+        if (!active) return;
+        if (!selectedSessionId || event.sessionId === selectedSessionId) {
+          dispatch(incrementPresentCount(event.sessionId));
+          playSound('success');
+          success(
+            '✓ Điểm danh Real-time (SignalR)',
+            `${event.fullName || 'Sinh viên'} (${event.studentCode || ''}) - ${
+              event.verificationMethod.includes('MOBILE') ? '📱 Qua ĐT di động' : '🖥 Tại Kiosk'
+            }`
+          );
+        }
+      };
+
+      connection.on('AttendanceRecorded', handleAttendanceRecorded);
+      connection.on('LiveAttendanceEvent', handleAttendanceRecorded);
+
+      return () => {
+        connection.off('AttendanceRecorded', handleAttendanceRecorded);
+        connection.off('LiveAttendanceEvent', handleAttendanceRecorded);
+      };
+    }
+
+    initSignalR();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedSessionId, dispatch]);
+
   const selectedSession = sessions.find((s) => s.id === selectedSessionId);
 
   const startCamera = async (): Promise<void> => {
@@ -126,8 +184,10 @@ export default function KioskPage() {
 
   const handleNativeFileCapture = (e: ChangeEvent<HTMLInputElement>): void => {
     const file = e.target.files?.[0];
-    if (!file || !selectedSessionId) {
-      if (!selectedSessionId) warning('Chưa chọn ca học', 'Vui lòng chọn một ca học trước khi điểm danh.');
+    if (!file) return;
+
+    if (kioskMode === 'session' && !selectedSessionId) {
+      warning('Chưa chọn ca học', 'Vui lòng chọn một ca học trước khi điểm danh.');
       return;
     }
 
@@ -135,19 +195,31 @@ export default function KioskPage() {
     reader.onload = async (evt) => {
       const dataUrl = evt.target?.result as string;
       if (dataUrl) {
-        info('Đang xử lý ảnh điểm danh...', 'Gửi khung hình tới AI Service...');
+        info('Đang xử lý ảnh...', 'Gửi khung hình tới AI Service...');
         const imageBase64 = dataUrl.split(',')[1];
-        const payload: AttendanceFrameRequest = {
-          sessionId: selectedSessionId,
-          imageBase64,
-        };
-        try {
-          const actionResult = await dispatch(processAttendanceFrame(payload));
-          if (processAttendanceFrame.fulfilled.match(actionResult)) {
-            handleScanResultFeedback(actionResult.payload);
+
+        if (kioskMode === 'open_gate') {
+          try {
+            const actionResult = await dispatch(processOpenGateFrame({ imageBase64, deviceSource: 'file_open_gate' }));
+            if (processOpenGateFrame.fulfilled.match(actionResult)) {
+              handleOpenGateResultFeedback(actionResult.payload);
+            }
+          } catch {
+            error('Lỗi xử lý', 'Không thể nhận diện ảnh chụp cổng trường.');
           }
-        } catch {
-          error('Lỗi xử lý', 'Không thể nhận diện ảnh chụp.');
+        } else {
+          const payload: AttendanceFrameRequest = {
+            sessionId: selectedSessionId,
+            imageBase64,
+          };
+          try {
+            const actionResult = await dispatch(processAttendanceFrame(payload));
+            if (processAttendanceFrame.fulfilled.match(actionResult)) {
+              handleScanResultFeedback(actionResult.payload);
+            }
+          } catch {
+            error('Lỗi xử lý', 'Không thể nhận diện ảnh chụp.');
+          }
         }
       }
     };
@@ -171,7 +243,8 @@ export default function KioskPage() {
     if (scanIntervalRef.current) clearInterval(scanIntervalRef.current);
 
     scanIntervalRef.current = setInterval(async () => {
-      if (!videoRef.current || !canvasRef.current || !selectedSessionId) return;
+      if (!videoRef.current || !canvasRef.current) return;
+      if (kioskMode === 'session' && !selectedSessionId) return;
 
       const video = videoRef.current;
       const canvas = canvasRef.current;
@@ -185,18 +258,29 @@ export default function KioskPage() {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const imageBase64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
 
-      const payload: AttendanceFrameRequest = {
-        sessionId: selectedSessionId,
-        imageBase64,
-      };
-
-      try {
-        const actionResult = await dispatch(processAttendanceFrame(payload));
-        if (processAttendanceFrame.fulfilled.match(actionResult)) {
-          handleScanResultFeedback(actionResult.payload);
+      if (kioskMode === 'open_gate') {
+        try {
+          const actionResult = await dispatch(processOpenGateFrame({ imageBase64, deviceSource: 'kiosk_open_gate' }));
+          if (processOpenGateFrame.fulfilled.match(actionResult)) {
+            handleOpenGateResultFeedback(actionResult.payload);
+          }
+        } catch {
+          // Suppress continuous errors
         }
-      } catch {
-        // Continuous frame errors are suppressed
+      } else {
+        const payload: AttendanceFrameRequest = {
+          sessionId: selectedSessionId,
+          imageBase64,
+        };
+
+        try {
+          const actionResult = await dispatch(processAttendanceFrame(payload));
+          if (processAttendanceFrame.fulfilled.match(actionResult)) {
+            handleScanResultFeedback(actionResult.payload);
+          }
+        } catch {
+          // Continuous frame errors are suppressed
+        }
       }
     }, 1800);
   };
@@ -212,6 +296,70 @@ export default function KioskPage() {
     } else if (!result.success && result.message) {
       playSound('error');
     }
+  };
+
+  const handleOpenGateResultFeedback = (result: OpenGateAttendanceResult): void => {
+    if (result.success) {
+      playSound('success');
+      if (result.assignedSessionId) {
+        dispatch(incrementPresentCount(result.assignedSessionId));
+        success(
+          'Điểm danh lớp thành công',
+          `${result.fullName} (${result.studentCode}) • ${result.subjectName || ''} - ${result.roomNumber || ''}`
+        );
+      } else {
+        success(
+          'Vào cổng trường hợp lệ',
+          `${result.fullName} (${result.studentCode}) • Lớp ${result.classCode || ''}`
+        );
+      }
+    } else {
+      playSound('error');
+    }
+  };
+
+  const handleCloseSession = async (): Promise<void> => {
+    if (!selectedSessionId) return;
+    setIsClosingSession(true);
+    try {
+      const res = await dispatch(closeSession(selectedSessionId));
+      if (closeSession.fulfilled.match(res)) {
+        setIsSummaryModalOpen(true);
+        success('Đã kết thúc buổi học', res.payload.message || 'Thống kê buổi học đã hoàn tất.');
+      } else {
+        error('Lỗi khi kết thúc', (res.payload as string) || 'Không thể kết thúc phiên.');
+      }
+    } finally {
+      setIsClosingSession(false);
+    }
+  };
+
+  const handleResendAlerts = async (): Promise<void> => {
+    if (!selectedSessionId) return;
+    setIsSendingAlerts(true);
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/sessions/${selectedSessionId}/send-alerts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: selectedSessionId }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        success('Cảnh báo đã được gửi', data.message || `Đã gửi cảnh báo tới sinh viên vắng mặt.`);
+      } else {
+        error('Lỗi gửi cảnh báo', data.message || 'Không thể gửi email cảnh báo.');
+      }
+    } catch {
+      error('Lỗi kết nối', 'Không thể kết nối đến máy chủ thông báo.');
+    } finally {
+      setIsSendingAlerts(false);
+    }
+  };
+
+  const handleDownloadExcel = (): void => {
+    if (!selectedSessionId) return;
+    const url = `${getApiBaseUrl()}/api/reports/sessions/${selectedSessionId}/export-excel`;
+    window.open(url, '_blank');
   };
 
   // Simulation Mode for testing / demonstration without webcam
@@ -271,40 +419,53 @@ export default function KioskPage() {
       {/* Header */}
       <PageHeader
         icon={<Camera className="w-5 h-5 text-blue-600" />}
-        iconBg="bg-blue-50 border border-blue-200"
-        title="Kiosk Điểm danh Trực tiếp (M10 • M11)"
-        tag="LIVE EDGE RECOGNITION"
+        iconBg="bg-blue-50 border border-blue-200/80"
+        title="Kiosk Điểm danh Trực tiếp"
+        tag="LIVE EDGE AI"
         tagVariant="indigo"
-        subtitle="Quét khuôn mặt tốc độ cao, xác thực liveness chống giả mạo màn hình qua Redux Toolkit Store"
+        subtitle="Nhận diện khuôn mặt ArcFace 512-D, chống giả mạo thụ động và đồng bộ thời gian thực qua SignalR"
         actions={
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsEdgeModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 hover:border-blue-400 hover:shadow-xs transition-all cursor-pointer active:scale-95"
-            >
-              <Smartphone className="w-4 h-4 text-blue-600 animate-pulse" />
-              <span>Camera Điện Thoại (QR)</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            </button>
+            {/* Mode Toggle Switcher */}
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setKioskMode('session')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                  kioskMode === 'session'
+                    ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/60'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                <span>Theo Lớp Học</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setKioskMode('open_gate')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                  kioskMode === 'open_gate'
+                    ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Cổng Trường 1:N</span>
+              </button>
+            </div>
+
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/90 text-[11px] font-mono font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+              <span>SIGNALR LIVE</span>
+            </div>
 
             <button
               type="button"
               onClick={() => setSoundEnabled(!soundEnabled)}
-              className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 border border-slate-200 bg-white transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 bg-white transition-colors cursor-pointer"
               title={soundEnabled ? 'Tắt âm báo' : 'Bật âm báo'}
             >
               {soundEnabled ? <Volume2 className="w-4 h-4 text-blue-600" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsManualModalOpen(true)}
-              disabled={!selectedSessionId}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5 text-slate-500" />
-              <span>Điểm danh bù</span>
             </button>
           </div>
         }
@@ -314,39 +475,99 @@ export default function KioskPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Camera HUD Area (2 Cols) */}
         <div className="lg:col-span-2 surface-card p-5 space-y-4">
-          {/* Session Selector Strip */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-gradient-to-r from-slate-50 via-white to-slate-50 border border-slate-200/90 shadow-2xs text-xs">
-            <div className="flex items-center gap-2.5 flex-1 min-w-0">
-              <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 shrink-0">
-                <Clock className="w-4 h-4" />
-              </div>
-              <span className="font-bold text-slate-700 shrink-0">Ca học:</span>
-              <select
-                aria-label="Chọn Ca học điểm danh"
-                value={selectedSessionId}
-                onChange={(e: ChangeEvent<HTMLSelectElement>) => dispatch(setSelectedSessionId(e.target.value))}
-                className="bg-white border border-slate-300/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-bold focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all truncate flex-1 max-w-md shadow-2xs cursor-pointer"
-              >
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.subjectName} ({s.classCode}) • {s.sessionDate}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Mode-Specific Status / Session Selector & Action Strip */}
+          {kioskMode === 'session' ? (
+            <div className="space-y-2.5 p-3 rounded-xl bg-slate-50/90 border border-slate-200/90 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <select
+                    aria-label="Chọn Ca học điểm danh"
+                    value={selectedSessionId}
+                    onChange={(e: ChangeEvent<HTMLSelectElement>) => dispatch(setSelectedSessionId(e.target.value))}
+                    className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-bold focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all truncate flex-1 shadow-2xs cursor-pointer"
+                  >
+                    {sessions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.subjectName} ({s.classCode}) • {s.sessionDate}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {selectedSession && (
-              <div className="flex items-center gap-2 font-mono text-xs text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-2xs shrink-0">
-                <span className="text-slate-400 font-sans">Hiện diện:</span>
-                <span className="font-bold text-emerald-600 tabular-nums">
-                  {selectedSession.totalPresent}/{selectedSession.totalStudents} SV
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {selectedSession.totalStudents > 0 ? `${Math.round((selectedSession.totalPresent / selectedSession.totalStudents) * 100)}%` : '0%'}
-                </span>
+                {selectedSession && (
+                  <div className="flex items-center gap-2 font-mono text-xs text-slate-600 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 shadow-2xs shrink-0">
+                    <span className="text-slate-400 font-sans">Hiện diện:</span>
+                    <span className="font-bold text-emerald-600 tabular-nums">
+                      {selectedSession.totalPresent}/{selectedSession.totalStudents} SV
+                    </span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {selectedSession.totalStudents > 0 ? `${Math.round((selectedSession.totalPresent / selectedSession.totalStudents) * 100)}%` : '0%'}
+                    </span>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+
+              {/* Contextual Session Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEdgeModalOpen(true)}
+                    disabled={!selectedSessionId}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200/80 hover:bg-blue-100/80 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <QrCode className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Mã QR Động (20s)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsManualModalOpen(true)}
+                    disabled={!selectedSessionId}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Điểm danh bù</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCloseSession}
+                  disabled={!selectedSessionId || isClosingSession}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
+                  title="Đóng phiên, đối chiếu sinh viên vắng và tự động gửi cảnh báo học vụ"
+                >
+                  <Square className="w-3 h-3 text-rose-600 fill-rose-600" />
+                  <span>{isClosingSession ? 'Đang chốt ca...' : 'Kết thúc & Chốt ca'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gradient-to-r from-indigo-50 via-blue-50 to-indigo-50 border border-indigo-200/90 shadow-2xs text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-xs">
+                  <Globe className="w-4 h-4 animate-spin-slow" />
+                </div>
+                <div>
+                  <div className="font-extrabold text-indigo-950 flex items-center gap-1.5">
+                    <span>CHẾ ĐỘ CỔNG TRƯỜNG / TỰ DO (OPEN GATE 1:N)</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-indigo-200/70 text-indigo-800 font-mono">SCALABLE</span>
+                  </div>
+                  <p className="text-[11px] text-indigo-700/80">
+                    Sinh viên bất kỳ đứng trước camera: Hệ thống nhận diện 1:N toàn trường, tự động đối soát ca học đang mở hoặc cấp thẻ vào trường.
+                  </p>
+                </div>
+              </div>
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-indigo-200 text-indigo-700 font-mono text-[11px] font-bold">
+                <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
+                <span>SIMD 1:N MATCH</span>
+              </div>
+            </div>
+          )}
 
           {/* Video Viewport with HUD reticle */}
           <div className="relative rounded-xl overflow-hidden bg-slate-950 aspect-16/9 flex items-center justify-center border border-slate-800 shadow-lg">
@@ -697,6 +918,131 @@ export default function KioskPage() {
         onClose={() => setIsEdgeModalOpen(false)}
         sessionId={selectedSessionId}
       />
+
+      {/* Modal: Báo Cáo Tổng Kết & Cảnh Báo Vắng Học (Phase 2 Automation) */}
+      <Modal
+        isOpen={isSummaryModalOpen}
+        onClose={() => setIsSummaryModalOpen(false)}
+        title="Báo Cáo Tổng Kết Buổi Học & Cảnh Báo Học Vụ"
+        titleIcon={<FileSpreadsheet className="w-5 h-5 text-indigo-600" />}
+        subtitle={lastCloseSummary ? `${lastCloseSummary.subjectName} (${lastCloseSummary.subjectCode}) • Lớp: ${lastCloseSummary.className} • Phòng: ${lastCloseSummary.roomNumber}` : 'Thống kê kết thúc phiên'}
+        footer={
+          <div className="flex items-center justify-between w-full">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadExcel}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-2xs transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Tải Báo Cáo Excel (.xlsx)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleResendAlerts}
+                disabled={isSendingAlerts || !lastCloseSummary?.absentStudents?.length}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isSendingAlerts ? 'Đang gửi...' : 'Gửi lại Cảnh Báo Email'}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSummaryModalOpen(false)}
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
+        }
+      >
+        {lastCloseSummary && (
+          <div className="space-y-4">
+            {/* KPI Summary Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                <span className="text-[10px] uppercase font-bold text-slate-400">Sĩ số lớp</span>
+                <p className="text-xl font-mono font-extrabold text-slate-800">{lastCloseSummary.totalStudents}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80 text-center">
+                <span className="text-[10px] uppercase font-bold text-emerald-600">Có mặt</span>
+                <p className="text-xl font-mono font-extrabold text-emerald-700">{lastCloseSummary.totalPresent}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/80 text-center">
+                <span className="text-[10px] uppercase font-bold text-rose-600">Vắng mặt</span>
+                <p className="text-xl font-mono font-extrabold text-rose-700">{lastCloseSummary.totalAbsent}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200/80 text-center">
+                <span className="text-[10px] uppercase font-bold text-blue-600">Chuyên cần</span>
+                <p className="text-xl font-mono font-extrabold text-blue-700">{lastCloseSummary.attendanceRate.toFixed(1)}%</p>
+              </div>
+            </div>
+
+            {/* Notification alert banner */}
+            <div className="p-3 rounded-xl bg-blue-50/80 border border-blue-200 text-xs text-blue-900 flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Đã tự động gửi thông báo học vụ</p>
+                <p className="text-[11px] text-blue-700 mt-0.5">
+                  Báo cáo tổng kết buổi học đã được gửi tới email giảng viên. Đồng thời, {lastCloseSummary.absentStudents?.length || 0} cảnh báo chuyên cần đã được gửi tự động tới các sinh viên vắng mặt.
+                </p>
+              </div>
+            </div>
+
+            {/* Absentee list */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-rose-500" />
+                  <span>Danh sách Sinh viên Vắng mặt ({lastCloseSummary.absentStudents?.length || 0})</span>
+                </span>
+                {lastCloseSummary.highRiskStudents?.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                    {lastCloseSummary.highRiskStudents.length} SV nguy cơ cấm thi
+                  </span>
+                )}
+              </div>
+
+              {lastCloseSummary.absentStudents?.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  🎉 Toàn bộ sinh viên trong lớp đã có mặt đầy đủ!
+                </div>
+              ) : (
+                <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
+                  {lastCloseSummary.absentStudents.map((st) => (
+                    <div key={st.studentId} className="p-2.5 flex items-center justify-between text-xs hover:bg-slate-50">
+                      <div>
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <span>{st.fullName}</span>
+                          <span className="text-slate-400 font-mono text-[11px]">({st.studentCode})</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Vắng lũy kế: <span className="font-bold text-slate-700">{st.cumulativeAbsenceCount}</span> buổi
+                          {st.absenceRate > 0 && ` (${st.absenceRate.toFixed(1)}%)`}
+                        </div>
+                      </div>
+
+                      <div>
+                        {st.isHighRisk ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                            <AlertTriangle className="w-3 h-3 text-rose-600" />
+                            <span>NGUY CƠ CẤM THI</span>
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                            VẮNG LẦN {st.cumulativeAbsenceCount}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

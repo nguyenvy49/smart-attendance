@@ -8,9 +8,11 @@ import {
   Clock,
   Search,
   GraduationCap,
-  RefreshCw
+  RefreshCw,
+  Send
 } from 'lucide-react';
-import { API_BASE_URL } from '@/lib/api';
+import { API_BASE_URL, getApiBaseUrl } from '@/lib/api';
+import { useToast } from '@/components/common/Toast';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/common/EmptyState';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -18,6 +20,7 @@ import { fetchSessions } from '@/store/slices/sessionSlice';
 import { fetchClassrooms } from '@/store/slices/classroomSlice';
 
 export default function ReportsPage() {
+  const { success, error } = useToast();
   const dispatch = useAppDispatch();
 
   const { items: sessions, loading: loadingSessions } = useAppSelector((state) => state.sessions);
@@ -25,6 +28,28 @@ export default function ReportsPage() {
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'sessions' | 'classes'>('sessions');
+  const [sendingSessionId, setSendingSessionId] = useState<string | null>(null);
+
+  const handleSendAlerts = async (sessionId: string) => {
+    setSendingSessionId(sessionId);
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/sessions/${sessionId}/send-alerts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        success('Đã gửi cảnh báo học vụ', data.message || `Đã gửi thông báo thành công.`);
+      } else {
+        error('Không thể gửi cảnh báo', data.message || 'Lỗi khi gửi email cảnh báo.');
+      }
+    } catch {
+      error('Lỗi kết nối', 'Không thể kết nối đến máy chủ thông báo.');
+    } finally {
+      setSendingSessionId(null);
+    }
+  };
 
   const loading = loadingSessions || loadingClasses;
 
@@ -49,11 +74,11 @@ export default function ReportsPage() {
       {/* Header */}
       <PageHeader
         icon={<FileSpreadsheet className="w-5 h-5 text-emerald-600" />}
-        iconBg="bg-emerald-50 border border-emerald-200"
-        title="Báo cáo & Xuất Bảng Điểm danh Excel (M8)"
-        tag="CLOSEDXML EXPORTER"
+        iconBg="bg-emerald-50 border border-emerald-200/80"
+        title="Báo cáo & Xuất Bảng Điểm danh Excel"
+        tag="EXCEL EXPORTER"
         tagVariant="emerald"
-        subtitle="Xuất danh sách điểm danh và chuyên cần chuẩn Microsoft Excel (.xlsx) qua Redux Store"
+        subtitle="Xuất bảng điểm danh theo ca học, tổng kết chuyên cần theo lớp (.xlsx) và gửi cảnh báo vắng học tự động"
         actions={
           <button
             type="button"
@@ -61,10 +86,10 @@ export default function ReportsPage() {
               dispatch(fetchSessions());
               dispatch(fetchClassrooms());
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Đồng bộ Redux</span>
+            <span>Làm mới dữ liệu</span>
           </button>
         }
       />
@@ -196,14 +221,26 @@ export default function ReportsPage() {
                             </span>
                           </td>
                           <td className="text-right">
-                            <a
-                              href={`${API_BASE_URL || ''}/api/reports/sessions/${s.id}/export-excel`}
-                              download
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 hover:shadow-2xs transition-all active:scale-95"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Xuất Excel (.xlsx)</span>
-                            </a>
+                            <div className="inline-flex items-center gap-1.5 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => handleSendAlerts(s.id)}
+                                disabled={sendingSessionId === s.id}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 hover:shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                                title="Gửi cảnh báo vắng mặt tới sinh viên"
+                              >
+                                <Send className={`w-3.5 h-3.5 ${sendingSessionId === s.id ? 'animate-pulse' : ''}`} />
+                                <span>{sendingSessionId === s.id ? 'Đang gửi...' : 'Cảnh báo vắng'}</span>
+                              </button>
+                              <a
+                                href={`${API_BASE_URL || ''}/api/reports/sessions/${s.id}/export-excel`}
+                                download
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 hover:shadow-2xs transition-all active:scale-95"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Xuất Excel</span>
+                              </a>
+                            </div>
                           </td>
                         </tr>
                       );

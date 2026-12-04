@@ -297,6 +297,171 @@ namespace SmartAttendance.Application.AppServices
             }).ToList();
         }
 
+        public async Task<OpenGateAttendanceResultDto> ProcessOpenGateAttendanceFrameAsync(
+            string imageBase64,
+            Guid? operatorUserId = null)
+        {
+            // Step 1: Passive Liveness Anti-Spoofing
+            var liveness = await _aiClient.VerifyPassiveLivenessAsync(imageBase64);
+            bool isLivenessPassed = liveness.IsReal && (liveness.LivenessScore >= _livenessThreshold);
+
+            // Step 2: Feature Extraction (probe embedding)
+            var featureResult = await _aiClient.ExtractEmbeddingAsync(imageBase64);
+            if (!featureResult.Success || featureResult.Embedding.Length == 0)
+            {
+                return new OpenGateAttendanceResultDto
+                {
+                    Success = false,
+                    Decision = DecisionStatus.Rejected,
+                    Message = "Không phát hiện khuôn mặt hợp lệ trong khung hình."
+                };
+            }
+
+            var probeEmbedding = featureResult.Embedding;
+
+            // Step 3: Fetch all active registered students with consent across school (1:N)
+            var allStudents = await _uow.StudentRepository.GetAllActiveWithEmbeddingsAsync();
+            if (!allStudents.Any())
+            {
+                return new OpenGateAttendanceResultDto
+                {
+                    Success = false,
+                    Decision = DecisionStatus.Rejected,
+                    Message = "Chưa có sinh viên nào đăng ký dữ liệu khuôn mặt hợp lệ trong hệ thống."
+                };
+            }
+
+            // Step 4: 1:N Vector Cosine Matching
+            Student? bestStudent = null;
+            float maxSimilarity = -1f;
+
+            foreach (var student in allStudents)
+            {
+                foreach (var emb in student.FaceEmbeddings)
+                {
+                    try
+                    {
+                        var candidateVector = _crypto.DecryptEmbedding(emb.EncryptedVector);
+                        var sim = _aiClient.ComputeCosineSimilarity(probeEmbedding, candidateVector);
+                        if (sim > maxSimilarity)
+                        {
+                            maxSimilarity = sim;
+                            bestStudent = student;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Lỗi giải mã embedding cho sinh viên {StudentId}", student.Id);
+                    }
+                }
+            }
+
+            if (bestStudent == null || maxSimilarity < _lowThreshold)
+            {
+                return new OpenGateAttendanceResultDto
+                {
+                    Success = false,
+                    Decision = DecisionStatus.Rejected,
+                    SimilarityScore = maxSimilarity,
+                    LivenessScore = liveness.LivenessScore,
+                    Message = $"Không nhận diện được danh tính sinh viên (Độ khớp tối đa: {Math.Max(0, maxSimilarity) * 100:F1}%)."
+                };
+            }
+
+            // Decision checking
+            DecisionStatus decision = DecisionStatus.Present;
+            ReviewStatus review = ReviewStatus.AutoApproved;
+            if (maxSimilarity < _highThreshold || !isLivenessPassed)
+            {
+                decision = DecisionStatus.PendingReview;
+                review = ReviewStatus.Pending;
+            }
+
+            // Step 5: Check if student has an active Open Session right now
+            var openSessions = await _uow.AttendanceSessionRepository.GetActiveOpenSessionsAsync();
+            var matchedSession = openSessions.FirstOrDefault(s => s.CourseShift?.ClassroomId == bestStudent.ClassroomId);
+
+            if (matchedSession != null)
+            {
+                // Found active class session! Record attendance for this session
+                var existingRecord = await _uow.AttendanceRecordRepository.GetBySessionAndStudentAsync(matchedSession.Id, bestStudent.Id);
+                if (existingRecord != null && existingRecord.Decision == DecisionStatus.Present)
+                {
+                    return new OpenGateAttendanceResultDto
+                    {
+                        Success = true,
+                        Decision = DecisionStatus.Present,
+                        ReviewStatus = existingRecord.Review,
+                        StudentId = bestStudent.Id,
+                        StudentCode = bestStudent.StudentCode,
+                        FullName = bestStudent.FullName,
+                        ClassCode = bestStudent.Classroom?.ClassCode,
+                        ClassName = bestStudent.Classroom?.ClassName,
+                        SimilarityScore = maxSimilarity,
+                        LivenessScore = liveness.LivenessScore,
+                        AssignedSessionId = matchedSession.Id,
+                        SubjectName = matchedSession.CourseShift?.SubjectName,
+                        RoomNumber = matchedSession.CourseShift?.RoomNumber,
+                        CheckInType = "SESSION_CHECKIN",
+                        Message = $"Sinh viên {bestStudent.FullName} ({bestStudent.StudentCode}) đã điểm danh thành công trước đó."
+                    };
+                }
+
+                if (existingRecord == null)
+                {
+                    var record = new AttendanceRecord
+                    {
+                        SessionId = matchedSession.Id,
+                        StudentId = bestStudent.Id,
+                        Timestamp = DateTime.UtcNow,
+                        ConfidenceScore = maxSimilarity,
+                        LivenessScore = liveness.LivenessScore,
+                        Decision = decision,
+                        Review = review,
+                        Notes = $"Điểm danh tự động qua Kiosk Cổng trường 1:N (Độ khớp: {maxSimilarity * 100:F1}%)"
+                    };
+                    await _uow.AttendanceRecordRepository.AddAsync(record);
+                    await _uow.CompleteAsync();
+                }
+
+                return new OpenGateAttendanceResultDto
+                {
+                    Success = true,
+                    Decision = decision,
+                    ReviewStatus = review,
+                    StudentId = bestStudent.Id,
+                    StudentCode = bestStudent.StudentCode,
+                    FullName = bestStudent.FullName,
+                    ClassCode = bestStudent.Classroom?.ClassCode,
+                    ClassName = bestStudent.Classroom?.ClassName,
+                    SimilarityScore = maxSimilarity,
+                    LivenessScore = liveness.LivenessScore,
+                    AssignedSessionId = matchedSession.Id,
+                    SubjectName = matchedSession.CourseShift?.SubjectName,
+                    RoomNumber = matchedSession.CourseShift?.RoomNumber,
+                    CheckInType = "SESSION_CHECKIN",
+                    Message = $"Điểm danh tự động thành công: {bestStudent.FullName} ({bestStudent.StudentCode}) - Môn: {matchedSession.CourseShift?.SubjectName} (Phòng {matchedSession.CourseShift?.RoomNumber})."
+                };
+            }
+
+            // If no active session, grant Campus Gate Pass
+            return new OpenGateAttendanceResultDto
+            {
+                Success = true,
+                Decision = decision,
+                ReviewStatus = review,
+                StudentId = bestStudent.Id,
+                StudentCode = bestStudent.StudentCode,
+                FullName = bestStudent.FullName,
+                ClassCode = bestStudent.Classroom?.ClassCode,
+                ClassName = bestStudent.Classroom?.ClassName,
+                SimilarityScore = maxSimilarity,
+                LivenessScore = liveness.LivenessScore,
+                CheckInType = "CAMPUS_GATE_PASS",
+                Message = $"Xác thực danh tính sinh viên thành công: {bestStudent.FullName} ({bestStudent.StudentCode}) - Lớp {bestStudent.Classroom?.ClassCode}. Đã ghi nhận lượt vào cổng trường."
+            };
+        }
+
         private async Task<string> SaveEvidenceImageAsync(string imageBase64, Guid sessionId, Guid studentId)
         {
             var storageDir = _config["Storage:EvidenceDir"] ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "evidence");

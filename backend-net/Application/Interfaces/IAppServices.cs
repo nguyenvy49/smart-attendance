@@ -9,6 +9,10 @@ namespace SmartAttendance.Application.Interfaces
             string imageBase64,
             Guid? lecturerUserId = null);
 
+        Task<OpenGateAttendanceResultDto> ProcessOpenGateAttendanceFrameAsync(
+            string imageBase64,
+            Guid? operatorUserId = null);
+
         Task<bool> ApprovePendingRecordAsync(Guid recordId, Guid lecturerUserId);
         Task<bool> RejectPendingRecordAsync(Guid recordId, Guid lecturerUserId, string? reason);
         Task<bool> ManualCheckInAsync(Guid sessionId, Guid studentId, Guid lecturerUserId, string reason);
@@ -30,7 +34,8 @@ namespace SmartAttendance.Application.Interfaces
         Task<List<AttendanceSessionDto>> GetAllAsync();
         Task<object?> GetByIdAsync(Guid id);
         Task<Guid> OpenSessionAsync(StartSessionDto dto, Guid openedByUserId);
-        Task<bool> CloseSessionAsync(Guid id);
+        Task<SessionCloseSummaryDto> CloseSessionAsync(Guid id);
+        Task<int> SendBatchSessionAlertsAsync(Guid sessionId, string? customMessage);
         Task<object> GetCourseShiftsAsync();
     }
 

@@ -48,6 +48,9 @@ def decode_image(base64_str: str) -> np.ndarray:
 class ImageRequest(BaseModel):
     image_base64: str
 
+class TemporalLivenessRequest(BaseModel):
+    images_base64: List[str]
+
 class MatchRequest(BaseModel):
     vector_a: List[float]
     vector_b: List[float]
@@ -120,6 +123,13 @@ def passive_liveness(req: ImageRequest):
 
     result = LivenessDetector.verify_passive_liveness(crop)
     return result
+
+@app.post("/api/v1/liveness/active")
+def active_liveness(req: TemporalLivenessRequest):
+    if not req.images_base64:
+        raise HTTPException(status_code=400, detail="Danh sách ảnh rỗng.")
+    frames = [decode_image(b64) for b64 in req.images_base64]
+    return LivenessDetector.verify_temporal_liveness(frames)
 
 @app.post("/api/v1/detect")
 def detect(req: ImageRequest):

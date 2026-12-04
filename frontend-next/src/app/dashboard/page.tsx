@@ -24,17 +24,48 @@ import {
 } from '@/types';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchDashboardSummary } from '@/store/slices/dashboardSlice';
+import { startHubConnection, RealtimeAttendanceEvent } from '@/lib/signalr';
 
 export default function DashboardPage() {
-  const { success } = useToast();
+  const { success, info } = useToast();
   const dispatch = useAppDispatch();
 
   const { summary, loading } = useAppSelector((state) => state.dashboard);
   const [activeTab, setActiveTab] = useState<'risk' | 'sessions'>('risk');
+  const [isRealtimeActive, setIsRealtimeActive] = useState<boolean>(false);
 
   useEffect(() => {
     dispatch(fetchDashboardSummary());
-  }, [dispatch]);
+
+    // Connect to SignalR Live Attendance Feed
+    let isMounted = true;
+    startHubConnection().then((hub) => {
+      if (!hub || !isMounted) return;
+      setIsRealtimeActive(true);
+
+      const handleLiveEvent = (event: RealtimeAttendanceEvent) => {
+        console.log('[Dashboard] Real-time event received:', event);
+        // Auto-refresh summary data when students check in
+        dispatch(fetchDashboardSummary());
+        if (event.fullName || event.studentCode) {
+          info(
+            'Live Feed: Có lượt điểm danh mới',
+            `${event.fullName || event.studentCode} vừa điểm danh (${event.verificationMethod}).`
+          );
+        }
+      };
+
+      hub.on('LiveAttendanceEvent', handleLiveEvent);
+
+      return () => {
+        hub.off('LiveAttendanceEvent', handleLiveEvent);
+      };
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [dispatch, info]);
 
   const handleSendWarning = (student: RiskAlert): void => {
     success(
@@ -58,24 +89,31 @@ export default function DashboardPage() {
       {/* Header */}
       <PageHeader
         icon={<BarChart3 className="w-5 h-5 text-rose-600" />}
-        iconBg="bg-rose-50 border border-rose-200"
-        title="Phân tích Hiện diện & Dự báo Nguy cơ (M13)"
-        tag="ANALYTICS ENGINE"
+        iconBg="bg-rose-50 border border-rose-200/80"
+        title="Phân tích Hiện diện & Dự báo Nguy cơ"
+        tag="LIVE ANALYTICS"
         tagVariant="rose"
-        subtitle="Tổng hợp dữ liệu chuyên cần thời gian thực, phát hiện nguy cơ vắng học và quản lý cảnh báo đào tạo qua Redux Store"
+        subtitle="Theo dõi tỷ lệ chuyên cần thời gian thực, phát hiện sớm sinh viên có nguy cơ cấm thi và quản lý cảnh báo học vụ"
         actions={
           <div className="flex items-center gap-2">
+            <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-colors ${isRealtimeActive
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}>
+              <span className={`w-2 h-2 rounded-full ${isRealtimeActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+              <span>{isRealtimeActive ? 'SIGNALR LIVE' : 'CONNECTING...'}</span>
+            </div>
             <button
               type="button"
               onClick={() => dispatch(fetchDashboardSummary())}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer"
             >
               <Activity className="w-3.5 h-3.5 text-slate-500" />
-              <span>Cập nhật số liệu</span>
+              <span>Làm mới</span>
             </button>
             <Link
               href="/reports"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-2xs transition-colors"
+              className="btn-primary-glow inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-white"
             >
               <span>Xuất Báo cáo Excel</span>
               <ArrowRight className="w-3.5 h-3.5" />

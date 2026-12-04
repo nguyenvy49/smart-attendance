@@ -3,12 +3,19 @@ import {
   AttendanceResult,
   AttendanceFrameRequest,
   ManualCheckInDto,
+  OpenGateAttendanceResult,
   getErrorMessage
 } from '@/types';
 import { getApiBaseUrl } from '@/lib/api';
 
+export interface OpenGateFrameRequest {
+  imageBase64: string;
+  deviceSource?: string;
+}
+
 interface AttendanceState {
   lastResult: AttendanceResult | null;
+  lastOpenGateResult: OpenGateAttendanceResult | null;
   recentRecords: AttendanceResult[];
   isScanning: boolean;
   loading: boolean;
@@ -17,6 +24,7 @@ interface AttendanceState {
 
 const initialState: AttendanceState = {
   lastResult: null,
+  lastOpenGateResult: null,
   recentRecords: [],
   isScanning: false,
   loading: false,
@@ -36,6 +44,26 @@ export const processAttendanceFrame = createAsyncThunk<AttendanceResult, Attenda
         throw new Error('Lỗi xử lý khung hình');
       }
       return (await res.json()) as AttendanceResult;
+    } catch (err: unknown) {
+      return rejectWithValue(getErrorMessage(err));
+    }
+  }
+);
+
+export const processOpenGateFrame = createAsyncThunk<OpenGateAttendanceResult, OpenGateFrameRequest, { rejectValue: string }>(
+  'attendance/processOpenGateFrame',
+  async (req, { rejectWithValue }) => {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/attendance/open-gate-frame`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(data.message || 'Lỗi xử lý khung hình cổng trường');
+      }
+      return (await res.json()) as OpenGateAttendanceResult;
     } catch (err: unknown) {
       return rejectWithValue(getErrorMessage(err));
     }
@@ -83,6 +111,25 @@ export const attendanceSlice = createSlice({
         };
         state.lastResult = item;
         if (action.payload.decision === 1 || action.payload.decision === 2) {
+          state.recentRecords = [item, ...state.recentRecords.slice(0, 9)];
+        }
+      })
+      .addCase(processOpenGateFrame.fulfilled, (state, action) => {
+        state.lastOpenGateResult = action.payload;
+        const item: AttendanceResult = {
+          success: action.payload.success,
+          decision: action.payload.decision,
+          reviewStatus: action.payload.reviewStatus,
+          studentId: action.payload.studentId,
+          studentCode: action.payload.studentCode,
+          fullName: action.payload.fullName,
+          similarityScore: action.payload.similarityScore,
+          livenessScore: action.payload.livenessScore,
+          message: action.payload.message,
+          timestamp: new Date().toLocaleTimeString('vi-VN'),
+        };
+        state.lastResult = item;
+        if (action.payload.success) {
           state.recentRecords = [item, ...state.recentRecords.slice(0, 9)];
         }
       });

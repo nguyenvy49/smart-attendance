@@ -13,23 +13,16 @@ using SmartAttendance.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Database Configuration (EF Core PostgreSQL / SQLite)
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
-    ?? "Host=localhost;Port=5432;Database=smart_attendance;Username=postgres;Password=postgres;Include Error Detail=true";
-
-var dbProvider = builder.Configuration["DatabaseProvider"] 
-    ?? (connectionString.Contains("Host=") || connectionString.Contains("Server=") || connectionString.Contains("Port=") ? "PostgreSql" : "Sqlite");
+// 1. Database Configuration (PostgreSQL with EF Core Migrations)
+var pgConnStr = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
-    if (dbProvider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase))
+    options.UseNpgsql(pgConnStr, npgsqlOptions =>
     {
-        options.UseNpgsql(connectionString);
-    }
-    else
-    {
-        options.UseSqlite(connectionString);
-    }
+        npgsqlOptions.MigrationsAssembly("SmartAttendance.DataAccess");
+    });
 });
 
 // 2. Identity Configuration with Guid keys
@@ -68,16 +61,20 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-// 4. CORS Policy (Allow Next.js frontend)
+// 4. CORS Policy (Allow Next.js frontend & SignalR WebSockets)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
     {
-        policy.AllowAnyOrigin()
+        policy.SetIsOriginAllowed(_ => true)
               .AllowAnyMethod()
-              .AllowAnyHeader();
+              .AllowAnyHeader()
+              .AllowCredentials();
     });
 });
+
+// SignalR Real-Time Hub
+builder.Services.AddSignalR();
 
 // 5. Register Layered Architecture Services
 builder.Services.AddDataAccessServices();
@@ -140,6 +137,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<SmartAttendance.API.Hubs.AttendanceHub>("/hubs/attendance");
 
 // 7. Seed Initial Data
 using (var scope = app.Services.CreateScope())
@@ -148,7 +146,7 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var context = services.GetRequiredService<AppDbContext>();
-        context.Database.EnsureCreated();
+        await context.Database.MigrateAsync();
 
         var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
