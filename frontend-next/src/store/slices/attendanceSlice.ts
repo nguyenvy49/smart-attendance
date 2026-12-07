@@ -6,7 +6,7 @@ import {
   OpenGateAttendanceResult,
   getErrorMessage
 } from '@/types';
-import { getApiBaseUrl } from '@/lib/api';
+import { getApiBaseUrl, getAuthHeaders } from '@/lib/api';
 
 export interface OpenGateFrameRequest {
   imageBase64: string;
@@ -76,9 +76,12 @@ export const manualCheckIn = createAsyncThunk<string, ManualCheckInDto, { reject
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/attendance/manual-checkin`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(dto),
       });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Vui lòng đăng nhập tài khoản Giảng viên/Admin để điểm danh bù.');
+      }
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(data.message || 'Không thể thực hiện điểm danh bù');

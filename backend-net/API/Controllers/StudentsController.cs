@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartAttendance.Application.DTOs;
 using SmartAttendance.Application.Interfaces;
@@ -30,6 +31,7 @@ namespace SmartAttendance.API.Controllers
             return Ok(student);
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateStudentDto dto)
         {

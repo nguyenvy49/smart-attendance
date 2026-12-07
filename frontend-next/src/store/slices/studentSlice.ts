@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { Student, CreateStudentDto, ConsentRequestDto, getErrorMessage } from '@/types';
-import { getApiBaseUrl } from '@/lib/api';
+import { getApiBaseUrl, getAuthHeaders } from '@/lib/api';
 
 interface StudentState {
   items: Student[];
@@ -39,9 +39,12 @@ export const createStudent = createAsyncThunk<Student, CreateStudentDto, { rejec
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/students`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(dto),
       });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Vui lòng đăng nhập tài khoản Giảng viên/Admin để thêm sinh viên.');
+      }
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(data.message || 'Không thể tạo sinh viên');

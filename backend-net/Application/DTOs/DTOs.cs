@@ -161,7 +161,8 @@ namespace SmartAttendance.Application.DTOs
     public class ManualCheckInDto
     {
         public Guid SessionId { get; set; }
-        public Guid StudentId { get; set; }
+        public Guid? StudentId { get; set; }
+        public string? StudentCode { get; set; }
         public string Reason { get; set; } = string.Empty;
     }
 
@@ -196,6 +197,17 @@ namespace SmartAttendance.Application.DTOs
         public int PendingReviewsCount { get; set; }
         public List<RiskAlertDto> RiskAlerts { get; set; } = new();
         public List<RecentSessionStatDto> RecentSessions { get; set; } = new();
+        public List<WeeklyHeatmapItemDto> WeeklyHeatmap { get; set; } = new();
+    }
+
+    public class WeeklyHeatmapItemDto
+    {
+        public string Day { get; set; } = string.Empty;
+        public string Date { get; set; } = string.Empty;
+        public int Rate { get; set; }
+        public int Sessions { get; set; }
+        public int Present { get; set; }
+        public int Total { get; set; }
     }
 
     public class RiskAlertDto

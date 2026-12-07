@@ -27,6 +27,7 @@ export interface DashboardSummary {
   pendingReviewsCount: number;
   riskAlerts: RiskAlert[];
   recentSessions: RecentSessionStat[];
+  weeklyHeatmap?: WeeklyHeatmapItem[];
 }
 
 export interface WeeklyHeatmapItem {

@@ -1,7 +1,11 @@
 import base64
+import io
 import cv2
 import numpy as np
+from PIL import Image, ImageFile
 from fastapi import FastAPI, HTTPException
+
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
@@ -31,16 +35,30 @@ app.add_middleware(
 detector = FaceDetector()
 extractor = FeatureExtractor(embedding_dim=512)
 
-# Helper to decode base64
+# Helper to decode base64 (OpenCV with PIL fallback for progressive/truncated JPEGs)
 def decode_image(base64_str: str) -> np.ndarray:
     try:
         clean_str = base64_str.split(",")[1] if "," in base64_str else base64_str
+        clean_str = clean_str.strip()
+        # Fix missing base64 padding if needed
+        missing_padding = len(clean_str) % 4
+        if missing_padding:
+            clean_str += "=" * (4 - missing_padding)
+
         image_bytes = base64.b64decode(clean_str)
         nparr = np.frombuffer(image_bytes, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
         if img is None:
+            # Fallback to Pillow for progressive/non-standard JPEGs or WebP
+            pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            img = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+
+        if img is None or img.size == 0:
             raise ValueError("Không thể giải mã hình ảnh.")
         return img
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Lỗi giải mã ảnh base64: {str(e)}")
 

@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { PendingReview, ReviewDecisionDto, getErrorMessage } from '@/types';
-import { getApiBaseUrl } from '@/lib/api';
+import { getApiBaseUrl, getAuthHeaders } from '@/lib/api';
 
 interface ReviewState {
   items: PendingReview[];
@@ -38,9 +38,12 @@ export const approveReview = createAsyncThunk<string, string, { rejectValue: str
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/reviews/approve`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Vui lòng đăng nhập tài khoản Giảng viên/Admin để duyệt.');
+      }
       if (!res.ok) {
         throw new Error('Không thể duyệt ca điểm danh');
       }
@@ -58,9 +61,12 @@ export const rejectReview = createAsyncThunk<string, { recordId: string; reason:
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/reviews/reject`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Vui lòng đăng nhập tài khoản Giảng viên/Admin để từ chối.');
+      }
       if (!res.ok) {
         throw new Error('Không thể từ chối ca điểm danh');
       }

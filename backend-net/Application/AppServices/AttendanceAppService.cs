@@ -244,23 +244,61 @@ namespace SmartAttendance.Application.AppServices
             return true;
         }
 
-        public async Task<bool> ManualCheckInAsync(Guid sessionId, Guid studentId, Guid lecturerUserId, string reason)
+        public async Task<AttendanceProcessResultDto> ManualCheckInAsync(
+            Guid sessionId,
+            Guid? studentId,
+            string? studentCode,
+            Guid lecturerUserId,
+            string reason)
         {
-            var record = await _uow.AttendanceRecordRepository.GetBySessionAndStudentAsync(sessionId, studentId);
+            var session = await _uow.AttendanceSessionRepository.GetByIdAsync(sessionId);
+            if (session == null)
+            {
+                return new AttendanceProcessResultDto
+                {
+                    Success = false,
+                    Decision = DecisionStatus.Rejected,
+                    Message = "Phiên điểm danh không tồn tại."
+                };
+            }
+
+            Student? student = null;
+            if (studentId.HasValue && studentId.Value != Guid.Empty)
+            {
+                student = await _uow.StudentRepository.GetByIdAsync(studentId.Value);
+            }
+            else if (!string.IsNullOrWhiteSpace(studentCode))
+            {
+                student = await _uow.StudentRepository.GetByCodeAsync(studentCode.Trim());
+            }
+
+            if (student == null)
+            {
+                return new AttendanceProcessResultDto
+                {
+                    Success = false,
+                    Decision = DecisionStatus.Rejected,
+                    Message = $"Không tìm thấy sinh viên{(string.IsNullOrWhiteSpace(studentCode) ? "" : $" có mã '{studentCode.Trim()}'")}."
+                };
+            }
+
+            var record = await _uow.AttendanceRecordRepository.GetBySessionAndStudentAsync(sessionId, student.Id);
+            var noteText = $"Điểm danh bù thủ công: {reason}";
 
             if (record == null)
             {
                 record = new AttendanceRecord
                 {
                     SessionId = sessionId,
-                    StudentId = studentId,
+                    StudentId = student.Id,
+                    Timestamp = DateTime.UtcNow,
                     ConfidenceScore = 1.0f,
                     LivenessScore = 1.0f,
                     Decision = DecisionStatus.Present,
                     Review = ReviewStatus.ApprovedByLecturer,
                     ReviewedByUserId = lecturerUserId,
                     ReviewedAt = DateTime.UtcNow,
-                    Notes = $"Điểm danh bù thủ công: {reason}"
+                    Notes = noteText
                 };
                 await _uow.AttendanceRecordRepository.AddAsync(record);
             }
@@ -270,12 +308,25 @@ namespace SmartAttendance.Application.AppServices
                 record.Review = ReviewStatus.ApprovedByLecturer;
                 record.ReviewedByUserId = lecturerUserId;
                 record.ReviewedAt = DateTime.UtcNow;
-                record.Notes = $"Điểm danh bù thủ công: {reason}";
+                record.Notes = noteText;
                 _uow.AttendanceRecordRepository.Update(record);
             }
 
             await _uow.CompleteAsync();
-            return true;
+
+            return new AttendanceProcessResultDto
+            {
+                Success = true,
+                Decision = DecisionStatus.Present,
+                ReviewStatus = ReviewStatus.ApprovedByLecturer,
+                StudentId = student.Id,
+                StudentCode = student.StudentCode,
+                FullName = student.FullName,
+                SimilarityScore = 1.0f,
+                LivenessScore = 1.0f,
+                RecordId = record.Id,
+                Message = $"Điểm danh bù thành công cho {student.FullName} ({student.StudentCode})."
+            };
         }
 
         public async Task<List<PendingReviewItemDto>> GetPendingReviewsAsync()

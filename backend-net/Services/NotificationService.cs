@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Mail;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartAttendance.Application.DTOs;
@@ -9,6 +12,7 @@ namespace SmartAttendance.Services
     {
         private readonly ILogger<NotificationService> _logger;
         private readonly IConfiguration _config;
+        private static readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(10) };
 
         public NotificationService(ILogger<NotificationService> logger, IConfiguration config)
         {
@@ -18,50 +22,146 @@ namespace SmartAttendance.Services
 
         public async Task<bool> SendSessionCloseSummaryEmailAsync(SessionCloseSummaryDto summary, string? recipientEmail = null)
         {
-            await Task.Yield();
             var targetEmail = recipientEmail ?? _config["Notification:DefaultAdminEmail"] ?? "lecturer@university.edu.vn";
+            var subject = $"[SmartAttend AI] Tổng kết điểm danh: {summary.SubjectName} ({summary.ClassCode}) - {summary.SessionDate:dd/MM/yyyy}";
 
-            var emailBody = $@"
-================================================================================
-THÔNG BÁO TỰ ĐỘNG - KẾT THÚC BUỔI ĐIỂM DANH SINH TRẮC HỌC
-================================================================================
+            var absentLines = summary.AbsentStudents.Count > 0
+                ? string.Join("\n", summary.AbsentStudents.Select(s =>
+                    $"- [{s.StudentCode}] {s.FullName} | Vắng lũy kế: {s.CumulativeAbsenceCount} buổi ({(s.IsHighRisk ? "NGUY CƠ CẤM THI" : "Bình thường")})"))
+                : "Không có sinh viên vắng mặt. Lớp hiện diện 100%!";
+
+            var body = $@"THÔNG BÁO TỰ ĐỘNG - KẾT THÚC BUỔI ĐIỂM DANH SINH TRẮC HỌC
 Môn học: {summary.SubjectName} ({summary.SubjectCode})
 Lớp: {summary.ClassName} ({summary.ClassCode}) | Phòng: {summary.RoomNumber}
 Ngày học: {summary.SessionDate:dd/MM/yyyy}
 
---- THỐNG KÊ HIỆN DIỆN ---
-Tổng sĩ số lớp: {summary.TotalStudents} sinh viên
-Có mặt (Present): {summary.TotalPresent} ({(summary.TotalStudents > 0 ? (double)summary.TotalPresent / summary.TotalStudents * 100 : 0):F1}%)
-Vắng mặt (Absent): {summary.TotalAbsent} ({(summary.TotalStudents > 0 ? (double)summary.TotalAbsent / summary.TotalStudents * 100 : 0):F1}%)
-Chờ duyệt (Pending): {summary.TotalPending}
+THỐNG KÊ HIỆN DIỆN:
+- Tổng sĩ số lớp: {summary.TotalStudents} sinh viên
+- Có mặt: {summary.TotalPresent} ({summary.AttendanceRate:F1}%)
+- Vắng mặt: {summary.TotalAbsent}
+- Chờ duyệt: {summary.TotalPending}
 
---- DANH SÁCH SINH VIÊN VẮNG MẶT ---
-{(summary.AbsentStudents.Count > 0 ? string.Join("\n", summary.AbsentStudents.Select(s => $"- [{s.StudentCode}] {s.FullName} | Vắng lũy kế: {s.CumulativeAbsenceCount} buổi ({(s.IsHighRisk ? "NGUY CƠ CẤM THI" : "Bình thường")})")) : "Không có sinh viên vắng mặt. Lớp hiện diện 100%!")}
+DANH SÁCH SINH VIÊN VẮNG MẶT:
+{absentLines}";
 
-Hệ thống đã tự động xuất và lưu trữ dữ liệu tại máy chủ.
-================================================================================";
+            bool smtpSent = await TrySendSmtpEmailAsync(targetEmail, subject, body);
+            bool tgSent = await TrySendTelegramMessageAsync($"📊 *{subject}*\n\n" +
+                $"• Lớp: `{summary.ClassCode}` | Phòng: `{summary.RoomNumber}`\n" +
+                $"• Có mặt: *{summary.TotalPresent}/{summary.TotalStudents}* ({summary.AttendanceRate:F1}%)\n" +
+                $"• Vắng mặt: *{summary.TotalAbsent}* | Nguy cơ cấm thi: *{summary.HighRiskStudents.Count}*");
 
-            _logger.LogInformation("[NotificationService] Dispatching Session Summary Email to {Recipient}:\n{Body}", targetEmail, emailBody);
+            if (!smtpSent && !tgSent)
+            {
+                _logger.LogInformation("[NotificationService - Simulation Mode] Session Summary Email -> {Recipient}:\n{Body}", targetEmail, body);
+            }
+
             return true;
         }
 
         public async Task<bool> SendAbsenceWarningAlertAsync(AbsentStudentDto student, string subjectName, DateTime sessionDate)
         {
-            await Task.Yield();
-            var studentEmail = string.IsNullOrEmpty(student.Email) ? $"{student.StudentCode.ToLower()}@student.edu.vn" : student.Email;
+            var studentEmail = string.IsNullOrEmpty(student.Email)
+                ? $"{student.StudentCode.ToLower()}@student.edu.vn"
+                : student.Email;
 
-            var alertLevel = student.IsHighRisk ? "NGUY HIỂM: NGUY CƠ CẤM THI" : "CẢNH BÁO CHUYÊN CẦN";
-            var alertMessage = $@"
-[HỆ THỐNG CẢNH BÁO HỌC VỤ TỰ ĐỘNG - {alertLevel}]
-Kính gửi sinh viên {student.FullName} (MSSV: {student.StudentCode}),
-Bạn đã vắng mặt trong buổi học môn '{subjectName}' vào ngày {sessionDate:dd/MM/yyyy}.
-- Số buổi vắng lũy kế trong học phần: {student.CumulativeAbsenceCount} buổi (Tỷ lệ vắng: {student.AbsenceRate:F1}%).
-{(student.IsHighRisk ? "CẢNH BÁO QUAN TRỌNG: Tỷ lệ vắng mặt của bạn đã đạt/vượt mức 20%. Bạn có nguy cơ bị CẤM THI học phần này theo quy chế đào tạo. Vui lòng liên hệ giảng viên hoặc văn phòng khoa." : "Nhắc nhở: Vui lòng tham gia các buổi học tiếp theo đầy đủ để đảm bảo điều kiện dự thi.")}
-";
+            var alertLevel = student.IsHighRisk ? "NGUY CƠ CẤM THI" : "CẢNH BÁO CHUYÊN CẦN";
+            var subject = $"[SmartAttend AI - {alertLevel}] Thông báo vắng học môn {subjectName}";
+            var body = $@"Kính gửi sinh viên {student.FullName} (MSSV: {student.StudentCode}),
 
-            _logger.LogInformation("[NotificationService] Sent Absence Alert to Student {StudentCode} ({Email}): {Message}", 
-                student.StudentCode, studentEmail, alertMessage.Trim());
+Bạn đã vắng mặt trong buổi học môn '{subjectName}' ngày {sessionDate:dd/MM/yyyy}.
+- Số buổi vắng lũy kế: {student.CumulativeAbsenceCount} buổi (Tỷ lệ vắng: {student.AbsenceRate:F1}%).
+
+{(student.IsHighRisk
+    ? "CẢNH BÁO QUAN TRỌNG: Tỷ lệ vắng mặt của bạn đã đạt/vượt mức 20%. Bạn có nguy cơ bị CẤM THI học phần này theo quy chế đào tạo. Vui lòng liên hệ giảng viên ngay."
+    : "Nhắc nhở: Vui lòng tham gia các buổi học tiếp theo đầy đủ để đảm bảo điều kiện dự thi.")}";
+
+            bool smtpSent = await TrySendSmtpEmailAsync(studentEmail, subject, body);
+            bool tgSent = false;
+            if (student.IsHighRisk)
+            {
+                tgSent = await TrySendTelegramMessageAsync(
+                    $"⚠️ *CẢNH BÁO NGUY CƠ CẤM THI*\n" +
+                    $"• SV: *{student.FullName}* (`{student.StudentCode}`)\n" +
+                    $"• Môn: {subjectName} ({sessionDate:dd/MM/yyyy})\n" +
+                    $"• Vắng lũy kế: *{student.CumulativeAbsenceCount} buổi* ({student.AbsenceRate:F1}%)");
+            }
+
+            if (!smtpSent && !tgSent)
+            {
+                _logger.LogInformation("[NotificationService - Simulation Mode] Absence Alert -> {StudentCode} ({Email}): {Subject}",
+                    student.StudentCode, studentEmail, subject);
+            }
+
             return true;
+        }
+
+        private async Task<bool> TrySendSmtpEmailAsync(string toEmail, string subject, string body)
+        {
+            var host = _config["Notification:Smtp:Host"];
+            var username = _config["Notification:Smtp:Username"];
+            var password = _config["Notification:Smtp:Password"];
+            var fromEmail = _config["Notification:Smtp:FromEmail"] ?? username;
+            var port = int.TryParse(_config["Notification:Smtp:Port"], out var p) ? p : 587;
+            var enableSsl = !bool.TryParse(_config["Notification:Smtp:EnableSsl"], out var ssl) || ssl;
+
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+            {
+                return false;
+            }
+
+            try
+            {
+                using var client = new SmtpClient(host, port)
+                {
+                    Credentials = new NetworkCredential(username, password),
+                    EnableSsl = enableSsl,
+                    Timeout = 10000
+                };
+                using var mail = new MailMessage(fromEmail!, toEmail, subject, body);
+                await client.SendMailAsync(mail);
+                _logger.LogInformation("[NotificationService - SMTP] Sent email to {Recipient} successfully.", toEmail);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[NotificationService - SMTP] Failed to send email to {Recipient}.", toEmail);
+                return false;
+            }
+        }
+
+        private async Task<bool> TrySendTelegramMessageAsync(string markdownMessage)
+        {
+            var botToken = _config["Notification:Telegram:BotToken"];
+            var chatId = _config["Notification:Telegram:ChatId"];
+
+            if (string.IsNullOrWhiteSpace(botToken) || string.IsNullOrWhiteSpace(chatId))
+            {
+                return false;
+            }
+
+            try
+            {
+                var url = $"https://api.telegram.org/bot{botToken}/sendMessage";
+                var payload = new
+                {
+                    chat_id = chatId,
+                    text = markdownMessage,
+                    parse_mode = "Markdown"
+                };
+                var response = await _httpClient.PostAsJsonAsync(url, payload);
+                if (response.IsSuccessStatusCode)
+                {
+                    _logger.LogInformation("[NotificationService - Telegram] Sent alert to chat {ChatId}.", chatId);
+                    return true;
+                }
+                _logger.LogWarning("[NotificationService - Telegram] Telegram API returned {StatusCode}.", response.StatusCode);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[NotificationService - Telegram] Failed to send Telegram message.");
+                return false;
+            }
         }
     }
 }

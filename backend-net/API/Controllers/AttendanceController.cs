@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using SmartAttendance.API.Hubs;
@@ -130,24 +131,44 @@ namespace SmartAttendance.API.Controllers
             return Ok(result);
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost("manual-checkin")]
         public async Task<IActionResult> ManualCheckIn([FromBody] ManualCheckInDto dto)
         {
             var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
             Guid lecturerId = !string.IsNullOrEmpty(userIdStr) && Guid.TryParse(userIdStr, out var g) ? g : Guid.NewGuid();
 
-            var success = await _attendanceAppService.ManualCheckInAsync(
+            var result = await _attendanceAppService.ManualCheckInAsync(
                 dto.SessionId,
                 dto.StudentId,
+                dto.StudentCode,
                 lecturerId,
                 dto.Reason);
 
-            if (!success)
+            if (!result.Success)
             {
-                return BadRequest(new { message = "Không thể thực hiện điểm danh bù." });
+                return BadRequest(new { message = result.Message });
             }
 
-            return Ok(new { success = true, message = "Điểm danh bù thành công." });
+            var realtimeEvent = new RealtimeAttendanceEventDto
+            {
+                SessionId = dto.SessionId,
+                StudentId = result.StudentId,
+                StudentCode = result.StudentCode,
+                FullName = result.FullName,
+                Status = result.Decision,
+                SimilarityScore = result.SimilarityScore,
+                LivenessScore = result.LivenessScore,
+                CheckInTime = DateTime.UtcNow,
+                VerificationMethod = "MANUAL_LECTURER_CHECKIN",
+                FlaggedForReview = false,
+                Message = result.Message
+            };
+
+            await _hubContext.Clients.Group($"session_{dto.SessionId}").SendAsync("AttendanceRecorded", realtimeEvent);
+            await _hubContext.Clients.All.SendAsync("LiveAttendanceEvent", realtimeEvent);
+
+            return Ok(result);
         }
     }
 }

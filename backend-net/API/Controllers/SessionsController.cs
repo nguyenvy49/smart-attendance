@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using SmartAttendance.API.Hubs;
@@ -60,6 +61,7 @@ namespace SmartAttendance.API.Controllers
             return Ok(tokenDto);
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost("open")]
         public async Task<IActionResult> OpenSession([FromBody] StartSessionDto dto)
         {
@@ -77,6 +79,7 @@ namespace SmartAttendance.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost("{id}/close")]
         public async Task<IActionResult> CloseSession(Guid id)
         {
@@ -100,6 +103,7 @@ namespace SmartAttendance.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost("{id}/send-alerts")]
         public async Task<IActionResult> SendSessionAlerts(Guid id, [FromBody] BatchAlertRequestDto? dto)
         {

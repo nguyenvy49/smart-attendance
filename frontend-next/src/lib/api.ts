@@ -6,11 +6,9 @@
  */
 export function getApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
-    // Nếu có biến môi trường NEXT_PUBLIC_API_URL và không rỗng thì ưu tiên dùng
     if (process.env.NEXT_PUBLIC_API_URL) {
       return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
     }
-    // Mặc định trả về rỗng để gọi relative URL (/api/...) qua Next.js Proxy
     return '';
   }
   return (process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:5000').replace(/\/$/, '');
@@ -20,18 +18,59 @@ export const API_BASE_URL = typeof window !== 'undefined'
   ? (process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '') : '')
   : (process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:5000').replace(/\/$/, '');
 
-export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const baseUrl = getApiBaseUrl();
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+export interface StoredAuthUser {
+  userId: string;
+  username: string;
+  fullName: string;
+  email: string;
+  role: string;
+  studentId?: string | null;
+}
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string> || {}),
-  };
+export function getAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('token');
+}
 
+export function getStoredUser(): StoredAuthUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('auth_user');
+    return raw ? (JSON.parse(raw) as StoredAuthUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuthSession(token: string, user: StoredAuthUser): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem('token', token);
+  localStorage.setItem('auth_user', JSON.stringify(user));
+  window.dispatchEvent(new Event('auth-changed'));
+}
+
+export function clearAuthSession(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('token');
+  localStorage.removeItem('auth_user');
+  window.dispatchEvent(new Event('auth-changed'));
+}
+
+export function getAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = { ...extra };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
+  return headers;
+}
+
+export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const baseUrl = getApiBaseUrl();
+  const headers: Record<string, string> = getAuthHeaders({
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> || {}),
+  });
 
   const url = `${baseUrl}${endpoint}`;
 
@@ -40,6 +79,13 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
       ...options,
       headers,
     });
+
+    if (response.status === 401) {
+      throw new Error('Phiên đăng nhập hết hạn hoặc chưa đăng nhập. Vui lòng đăng nhập tại trang /login.');
+    }
+    if (response.status === 403) {
+      throw new Error('Bạn không có quyền thực hiện thao tác này (yêu cầu quyền Giảng viên hoặc Quản trị viên).');
+    }
 
     if (!response.ok) {
       const errorData = (await response.json().catch(() => ({}))) as { message?: string };

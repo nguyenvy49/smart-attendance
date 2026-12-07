@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartAttendance.Application.Interfaces;
 
@@ -50,6 +51,7 @@ namespace SmartAttendance.API.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost("classes/{id}/import-students")]
         public async Task<IActionResult> ImportStudents(Guid id, IFormFile file)
         {

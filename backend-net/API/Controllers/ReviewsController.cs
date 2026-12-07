@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartAttendance.Application.DTOs;
 using SmartAttendance.Application.Interfaces;
@@ -23,6 +24,7 @@ namespace SmartAttendance.API.Controllers
             return Ok(list);
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost("approve")]
         public async Task<IActionResult> Approve([FromBody] ReviewRecordDto dto)
         {
@@ -35,6 +37,7 @@ namespace SmartAttendance.API.Controllers
             return Ok(new { success = true, message = "Đã duyệt hiện diện thành công." });
         }
 
+        [Authorize(Roles = "Admin,Lecturer")]
         [HttpPost("reject")]
         public async Task<IActionResult> Reject([FromBody] ReviewRecordDto dto)
         {

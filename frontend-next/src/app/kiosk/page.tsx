@@ -39,8 +39,9 @@ import {
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchSessions, setSelectedSessionId, incrementPresentCount, closeSession, clearCloseSummary } from '@/store/slices/sessionSlice';
 import { processAttendanceFrame, processOpenGateFrame, manualCheckIn, setIsScanning as setReduxIsScanning } from '@/store/slices/attendanceSlice';
-import { startHubConnection, joinSessionGroup, RealtimeAttendanceEvent } from '@/lib/signalr';
-import { getApiBaseUrl } from '@/lib/api';
+import { startHubConnection, joinSessionGroup, leaveSessionGroup, RealtimeAttendanceEvent } from '@/lib/signalr';
+import type * as signalR from '@microsoft/signalr';
+import { getApiBaseUrl, getAuthHeaders } from '@/lib/api';
 
 export default function KioskPage() {
   const { success, error, warning, info } = useToast();
@@ -111,47 +112,56 @@ export default function KioskPage() {
     };
   }, [dispatch]);
 
-  // Connect to SignalR AttendanceHub for real-time live events
+  // Connect to SignalR AttendanceHub for real-time live events (single listener + guaranteed cleanup)
   useEffect(() => {
     let active = true;
+    let hubConnection: signalR.HubConnection | null = null;
+    const eventName = kioskMode === 'open_gate' ? 'LiveAttendanceEvent' : 'AttendanceRecorded';
+
+    const handleRealtimeAttendance = (event: RealtimeAttendanceEvent) => {
+      if (!active) return;
+      if (kioskMode === 'session' && selectedSessionId && event.sessionId !== selectedSessionId) {
+        return;
+      }
+
+      // Refresh exact attendance counts from DB (prevents double-increment drift)
+      dispatch(fetchSessions());
+
+      // Local Kiosk / Manual check-ins already play sound & show toast on HTTP response;
+      // only trigger SignalR toast + sound for remote/mobile check-ins
+      if (event.verificationMethod?.includes('MOBILE')) {
+        playSound('success');
+        success(
+          'Điểm danh Real-time (Điện thoại)',
+          `${event.fullName || 'Sinh viên'} (${event.studentCode || ''}) vừa điểm danh qua QR động.`
+        );
+      }
+    };
 
     async function initSignalR() {
       const connection = await startHubConnection();
       if (!connection || !active) return;
+      hubConnection = connection;
 
-      if (selectedSessionId) {
+      if (kioskMode === 'session' && selectedSessionId) {
         await joinSessionGroup(selectedSessionId);
       }
 
-      const handleAttendanceRecorded = (event: RealtimeAttendanceEvent) => {
-        if (!active) return;
-        if (!selectedSessionId || event.sessionId === selectedSessionId) {
-          dispatch(incrementPresentCount(event.sessionId));
-          playSound('success');
-          success(
-            '✓ Điểm danh Real-time (SignalR)',
-            `${event.fullName || 'Sinh viên'} (${event.studentCode || ''}) - ${
-              event.verificationMethod.includes('MOBILE') ? '📱 Qua ĐT di động' : '🖥 Tại Kiosk'
-            }`
-          );
-        }
-      };
-
-      connection.on('AttendanceRecorded', handleAttendanceRecorded);
-      connection.on('LiveAttendanceEvent', handleAttendanceRecorded);
-
-      return () => {
-        connection.off('AttendanceRecorded', handleAttendanceRecorded);
-        connection.off('LiveAttendanceEvent', handleAttendanceRecorded);
-      };
+      connection.on(eventName, handleRealtimeAttendance);
     }
 
     initSignalR();
 
     return () => {
       active = false;
+      if (hubConnection) {
+        hubConnection.off(eventName, handleRealtimeAttendance);
+      }
+      if (kioskMode === 'session' && selectedSessionId) {
+        leaveSessionGroup(selectedSessionId);
+      }
     };
-  }, [selectedSessionId, dispatch]);
+  }, [selectedSessionId, kioskMode, dispatch]);
 
   const selectedSession = sessions.find((s) => s.id === selectedSessionId);
 
@@ -288,7 +298,7 @@ export default function KioskPage() {
   const handleScanResultFeedback = (result: AttendanceResult): void => {
     if (result.success && result.decision === AttendanceDecision.Verified) {
       playSound('success');
-      dispatch(incrementPresentCount(selectedSessionId));
+      dispatch(fetchSessions());
       success('Điểm danh thành công', `${result.fullName || ''} (${result.studentCode || ''})`);
     } else if (result.decision === AttendanceDecision.PendingReview) {
       playSound('warning');
@@ -302,7 +312,7 @@ export default function KioskPage() {
     if (result.success) {
       playSound('success');
       if (result.assignedSessionId) {
-        dispatch(incrementPresentCount(result.assignedSessionId));
+        dispatch(fetchSessions());
         success(
           'Điểm danh lớp thành công',
           `${result.fullName} (${result.studentCode}) • ${result.subjectName || ''} - ${result.roomNumber || ''}`
@@ -340,7 +350,7 @@ export default function KioskPage() {
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/sessions/${selectedSessionId}/send-alerts`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ sessionId: selectedSessionId }),
       });
       const data = await res.json();
@@ -364,25 +374,56 @@ export default function KioskPage() {
 
   // Simulation Mode for testing / demonstration without webcam
   const handleSimulateScan = async (): Promise<void> => {
-    if (!selectedSessionId) {
+    if (kioskMode === 'session' && !selectedSessionId) {
       error('Vui lòng chọn ca học trước khi mô phỏng');
       return;
     }
 
     try {
-      info('Đang gửi khung hình mô phỏng', 'Gửi request kiểm tra tới AI Service qua Redux...');
-      const dummyBase64 = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+      info('Đang gửi khung hình mô phỏng', 'Tạo khung hình JPEG hợp lệ và gửi tới AI Service...');
 
-      const payload: AttendanceFrameRequest = {
-        sessionId: selectedSessionId,
-        imageBase64: dummyBase64,
-      };
+      // Generate a valid 320x240 JPEG frame on an offscreen canvas (avoids malformed dummy JPEG errors)
+      const simCanvas = document.createElement('canvas');
+      simCanvas.width = 320;
+      simCanvas.height = 240;
+      const ctx = simCanvas.getContext('2d');
+      if (ctx) {
+        const grad = ctx.createLinearGradient(0, 0, 320, 240);
+        grad.addColorStop(0, '#e2e8f0');
+        grad.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 320, 240);
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(160, 105, 42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(160, 210, 70, 50, 0, Math.PI, 0);
+        ctx.fill();
+      }
+      const validSimBase64 = simCanvas.toDataURL('image/jpeg', 0.85).split(',')[1];
 
-      const actionResult = await dispatch(processAttendanceFrame(payload));
-      if (processAttendanceFrame.fulfilled.match(actionResult)) {
-        handleScanResultFeedback(actionResult.payload);
+      if (kioskMode === 'open_gate') {
+        const actionResult = await dispatch(
+          processOpenGateFrame({ imageBase64: validSimBase64, deviceSource: 'simulate_open_gate' })
+        );
+        if (processOpenGateFrame.fulfilled.match(actionResult)) {
+          handleOpenGateResultFeedback(actionResult.payload);
+        } else {
+          error('Lỗi mô phỏng', actionResult.payload || 'Không thể xử lý');
+        }
       } else {
-        error('Lỗi mô phỏng', actionResult.payload || 'Không thể xử lý');
+        const payload: AttendanceFrameRequest = {
+          sessionId: selectedSessionId,
+          imageBase64: validSimBase64,
+        };
+
+        const actionResult = await dispatch(processAttendanceFrame(payload));
+        if (processAttendanceFrame.fulfilled.match(actionResult)) {
+          handleScanResultFeedback(actionResult.payload);
+        } else {
+          error('Lỗi mô phỏng', actionResult.payload || 'Không thể xử lý');
+        }
       }
     } catch (err: unknown) {
       error('Lỗi mô phỏng', getErrorMessage(err));
@@ -405,7 +446,7 @@ export default function KioskPage() {
         success('Điểm danh bù thành công', `Đã ghi nhận hiện diện cho sinh viên ${manualStudentCode}.`);
         setIsManualModalOpen(false);
         setManualStudentCode('');
-        dispatch(incrementPresentCount(selectedSessionId));
+        dispatch(fetchSessions());
       } else {
         error('Không thể điểm danh bù', actionResult.payload || 'Lỗi điểm danh');
       }
@@ -431,11 +472,10 @@ export default function KioskPage() {
               <button
                 type="button"
                 onClick={() => setKioskMode('session')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                  kioskMode === 'session'
-                    ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/60'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${kioskMode === 'session'
+                  ? 'bg-white text-blue-700 shadow-2xs border border-slate-200/60'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <Building2 className="w-3.5 h-3.5 text-blue-600" />
                 <span>Theo Lớp Học</span>
@@ -443,11 +483,10 @@ export default function KioskPage() {
               <button
                 type="button"
                 onClick={() => setKioskMode('open_gate')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                  kioskMode === 'open_gate'
-                    ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${kioskMode === 'open_gate'
+                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>Cổng Trường 1:N</span>

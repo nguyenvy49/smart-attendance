@@ -25,6 +25,7 @@ import {
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchDashboardSummary } from '@/store/slices/dashboardSlice';
 import { startHubConnection, RealtimeAttendanceEvent } from '@/lib/signalr';
+import type * as signalR from '@microsoft/signalr';
 
 export default function DashboardPage() {
   const { success, info } = useToast();
@@ -37,33 +38,33 @@ export default function DashboardPage() {
   useEffect(() => {
     dispatch(fetchDashboardSummary());
 
-    // Connect to SignalR Live Attendance Feed
+    // Connect to SignalR Live Attendance Feed with guaranteed cleanup
     let isMounted = true;
+    let hubInstance: signalR.HubConnection | null = null;
+
+    const handleLiveEvent = (event: RealtimeAttendanceEvent) => {
+      if (!isMounted) return;
+      dispatch(fetchDashboardSummary());
+      if (event.fullName || event.studentCode) {
+        info(
+          'Live Feed: Có lượt điểm danh mới',
+          `${event.fullName || event.studentCode} vừa điểm danh (${event.verificationMethod}).`
+        );
+      }
+    };
+
     startHubConnection().then((hub) => {
       if (!hub || !isMounted) return;
+      hubInstance = hub;
       setIsRealtimeActive(true);
-
-      const handleLiveEvent = (event: RealtimeAttendanceEvent) => {
-        console.log('[Dashboard] Real-time event received:', event);
-        // Auto-refresh summary data when students check in
-        dispatch(fetchDashboardSummary());
-        if (event.fullName || event.studentCode) {
-          info(
-            'Live Feed: Có lượt điểm danh mới',
-            `${event.fullName || event.studentCode} vừa điểm danh (${event.verificationMethod}).`
-          );
-        }
-      };
-
       hub.on('LiveAttendanceEvent', handleLiveEvent);
-
-      return () => {
-        hub.off('LiveAttendanceEvent', handleLiveEvent);
-      };
     });
 
     return () => {
       isMounted = false;
+      if (hubInstance) {
+        hubInstance.off('LiveAttendanceEvent', handleLiveEvent);
+      }
     };
   }, [dispatch, info]);
 
@@ -74,15 +75,8 @@ export default function DashboardPage() {
     );
   };
 
-  // Weekly Attendance Heatmap Data
-  const weeklyData: WeeklyHeatmapItem[] = [
-    { day: 'Thứ 2', date: '16/11', rate: 96, sessions: 8, present: 312, total: 325 },
-    { day: 'Thứ 3', date: '17/11', rate: 92, sessions: 6, present: 245, total: 266 },
-    { day: 'Thứ 4', date: '18/11', rate: 89, sessions: 9, present: 350, total: 393 },
-    { day: 'Thứ 5', date: '19/11', rate: 94, sessions: 7, present: 288, total: 306 },
-    { day: 'Thứ 6', date: '20/11', rate: 91, sessions: 8, present: 310, total: 340 },
-    { day: 'Thứ 7', date: '21/11', rate: 95, sessions: 4, present: 152, total: 160 },
-  ];
+  // Real 7-Day Weekly Attendance Heatmap Data from PostgreSQL API
+  const weeklyData: WeeklyHeatmapItem[] = summary?.weeklyHeatmap ?? [];
 
   return (
     <div className="space-y-6 pb-12">
@@ -97,8 +91,8 @@ export default function DashboardPage() {
         actions={
           <div className="flex items-center gap-2">
             <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-colors ${isRealtimeActive
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-slate-100 text-slate-600 border-slate-200'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-slate-100 text-slate-600 border-slate-200'
               }`}>
               <span className={`w-2 h-2 rounded-full ${isRealtimeActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
               <span>{isRealtimeActive ? 'SIGNALR LIVE' : 'CONNECTING...'}</span>

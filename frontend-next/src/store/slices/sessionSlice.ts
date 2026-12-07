@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { Session, SessionCloseSummary, getErrorMessage } from '@/types';
-import { getApiBaseUrl } from '@/lib/api';
+import { getApiBaseUrl, getAuthHeaders } from '@/lib/api';
 
 interface SessionState {
   items: Session[];
@@ -39,7 +39,11 @@ export const closeSession = createAsyncThunk<SessionCloseSummary, string, { reje
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/sessions/${sessionId}/close`, {
         method: 'POST',
+        headers: getAuthHeaders(),
       });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Vui lòng đăng nhập tài khoản Giảng viên/Admin để chốt ca học.');
+      }
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(data.message || 'Không thể kết thúc phiên điểm danh');

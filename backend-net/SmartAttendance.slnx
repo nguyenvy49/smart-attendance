@@ -14,4 +14,7 @@
   <Folder Name="/Services/">
     <Project Path="Services/SmartAttendance.Services.csproj" />
   </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/SmartAttendance.Tests.csproj" />
+  </Folder>
 </Solution>

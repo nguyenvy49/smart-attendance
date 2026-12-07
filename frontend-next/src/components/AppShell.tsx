@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutGrid,
   Camera,
@@ -17,8 +17,11 @@ import {
   ChevronRight,
   Database,
   Radio,
-  ShieldCheck
+  ShieldCheck,
+  LogIn,
+  LogOut
 } from 'lucide-react';
+import { getStoredUser, clearAuthSession, StoredAuthUser } from '@/lib/api';
 
 interface NavGroup {
   label: string;
@@ -70,15 +73,38 @@ const ROUTE_META: Record<string, { title: string; group: string }> = {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<StoredAuthUser | null>(null);
 
-  // Fullscreen distraction-free view for mobile edge camera
+  useEffect(() => {
+    const syncAuth = () => setAuthUser(getStoredUser());
+    syncAuth();
+    window.addEventListener('auth-changed', syncAuth);
+    window.addEventListener('storage', syncAuth);
+    return () => {
+      window.removeEventListener('auth-changed', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
+  }, []);
+
+  const handleLogout = () => {
+    clearAuthSession();
+    setAuthUser(null);
+    router.push('/login');
+  };
+
+  // Fullscreen distraction-free views
   if (pathname === '/edge-camera') {
     return (
       <div className="min-h-screen bg-slate-950 text-white">
         {children}
       </div>
     );
+  }
+
+  if (pathname === '/login') {
+    return <>{children}</>;
   }
 
   const currentRoute = ROUTE_META[pathname] || { title: 'Smart Attendance', group: 'Hệ thống' };
@@ -144,17 +170,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   onClick={onNavigate}
-                  className={`group flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold transition-all ${
-                    active
+                  className={`group flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold transition-all ${active
                       ? 'bg-blue-50/90 text-blue-700 border border-blue-200/70 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 border border-transparent'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Icon
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        active ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-600'
-                      }`}
+                      className={`w-4 h-4 shrink-0 transition-colors ${active ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-600'
+                        }`}
                     />
                     <span className="truncate">{item.title}</span>
                   </div>
@@ -245,7 +269,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Right Quick Actions */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/90 text-[11px] font-mono text-slate-600">
+            <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/90 text-[11px] font-mono text-slate-600">
               <Radio className="w-3.5 h-3.5 text-emerald-500" />
               <span className="font-semibold">ArcFace 512-D • SignalR</span>
             </div>
@@ -256,7 +280,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="btn-primary-glow inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-white"
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span>Mở Kiosk</span>
+                <span className="hidden sm:inline">Mở Kiosk</span>
+              </Link>
+            )}
+
+            {authUser ? (
+              <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+                <div className="hidden sm:block text-right leading-tight">
+                  <div className="text-xs font-bold text-slate-800 max-w-[130px] truncate">
+                    {authUser.fullName || authUser.username}
+                  </div>
+                  <div className="text-[10px] font-mono font-semibold text-blue-600">
+                    {authUser.role}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Đăng xuất"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-rose-700 bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Thoát</span>
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5 text-blue-600" />
+                <span>Đăng nhập</span>
               </Link>
             )}
           </div>

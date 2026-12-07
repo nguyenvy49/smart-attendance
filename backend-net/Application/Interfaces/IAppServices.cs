@@ -15,7 +15,7 @@ namespace SmartAttendance.Application.Interfaces
 
         Task<bool> ApprovePendingRecordAsync(Guid recordId, Guid lecturerUserId);
         Task<bool> RejectPendingRecordAsync(Guid recordId, Guid lecturerUserId, string? reason);
-        Task<bool> ManualCheckInAsync(Guid sessionId, Guid studentId, Guid lecturerUserId, string reason);
+        Task<AttendanceProcessResultDto> ManualCheckInAsync(Guid sessionId, Guid? studentId, string? studentCode, Guid lecturerUserId, string reason);
         Task<List<PendingReviewItemDto>> GetPendingReviewsAsync();
     }
 

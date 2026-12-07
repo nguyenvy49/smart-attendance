@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
@@ -99,27 +100,14 @@ namespace SmartAttendance.API.Controllers
             });
         }
 
+        [Authorize]
         [HttpGet("me")]
         public async Task<IActionResult> GetCurrentUser()
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
-                // Fallback for easy development inspection
-                var defaultUser = _userManager.Users.FirstOrDefault();
-                if (defaultUser != null)
-                {
-                    var roles = await _userManager.GetRolesAsync(defaultUser);
-                    return Ok(new
-                    {
-                        userId = defaultUser.Id,
-                        username = defaultUser.UserName,
-                        fullName = defaultUser.FullName,
-                        email = defaultUser.Email,
-                        role = roles.FirstOrDefault() ?? "Admin"
-                    });
-                }
-                return Unauthorized();
+                return Unauthorized(new { message = "Vui lòng đăng nhập." });
             }
 
             var user = await _userManager.FindByIdAsync(userId);

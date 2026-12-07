@@ -27,28 +27,55 @@ namespace SmartAttendance.Application.AppServices
             var allRecords = await _uow.AttendanceRecordRepository.Query().ToListAsync();
             int totalRecords = allRecords.Count;
             int presentRecords = allRecords.Count(r => r.Decision == DecisionStatus.Present);
-            float overallRate = totalRecords > 0 ? (float)presentRecords / totalRecords * 100 : 92.5f;
+            float overallRate = totalRecords > 0 ? (float)presentRecords / totalRecords * 100 : 0f;
 
-            // Recent Sessions
-            var recentSessions = await _uow.AttendanceSessionRepository.Query()
+            // All sessions with classroom & records for Recent Sessions + Weekly Heatmap
+            var allSessions = await _uow.AttendanceSessionRepository.Query()
                 .Include(s => s.CourseShift)
-                .ThenInclude(cs => cs.Classroom)
-                .ThenInclude(c => c.Students)
+                .ThenInclude(cs => cs!.Classroom)
+                .ThenInclude(c => c!.Students)
                 .Include(s => s.Records)
                 .OrderByDescending(s => s.CreatedAt)
+                .ToListAsync();
+
+            var recentSessions = allSessions
                 .Take(5)
                 .Select(s => new RecentSessionStatDto
                 {
                     SessionId = s.Id,
-                    SubjectName = s.CourseShift != null ? s.CourseShift.SubjectName : "",
-                    ClassCode = s.CourseShift != null && s.CourseShift.Classroom != null ? s.CourseShift.Classroom.ClassCode : "",
+                    SubjectName = s.CourseShift?.SubjectName ?? "",
+                    ClassCode = s.CourseShift?.Classroom?.ClassCode ?? "",
                     Date = s.SessionDate,
                     PresentCount = s.Records.Count(r => r.Decision == DecisionStatus.Present),
-                    TotalCount = s.CourseShift != null && s.CourseShift.Classroom != null ? s.CourseShift.Classroom.Students.Count : 0
+                    TotalCount = s.CourseShift?.Classroom?.Students.Count ?? 0
                 })
-                .ToListAsync();
+                .ToList();
 
-            // Consecutive Absences Alert (M13)
+            // Real 7-Day Weekly Attendance Heatmap from PostgreSQL
+            var today = DateTime.UtcNow.Date;
+            var weeklyHeatmap = new List<WeeklyHeatmapItemDto>();
+            for (int offset = 6; offset >= 0; offset--)
+            {
+                var date = today.AddDays(-offset);
+                var daySessions = allSessions.Where(s => s.SessionDate.Date == date).ToList();
+                int presentCount = daySessions.Sum(s => s.Records.Count(r => r.Decision == DecisionStatus.Present));
+                int totalExpected = daySessions.Sum(s => s.CourseShift?.Classroom?.Students.Count ?? 0);
+                int rate = totalExpected > 0
+                    ? (int)Math.Min(100, Math.Round((double)presentCount / totalExpected * 100))
+                    : 0;
+
+                weeklyHeatmap.Add(new WeeklyHeatmapItemDto
+                {
+                    Day = GetVietnameseDayName(date.DayOfWeek),
+                    Date = date.ToString("dd/MM"),
+                    Rate = rate,
+                    Sessions = daySessions.Count,
+                    Present = presentCount,
+                    Total = totalExpected
+                });
+            }
+
+            // Consecutive Absences Alert
             var riskAlerts = new List<RiskAlertDto>();
             var students = await _uow.StudentRepository.Query()
                 .Include(s => s.Classroom)
@@ -61,7 +88,7 @@ namespace SmartAttendance.Application.AppServices
                 int consecutiveAbsent = 0;
                 foreach (var rec in studentRecords)
                 {
-                    if (rec.Decision == DecisionStatus.Rejected || rec.Decision == DecisionStatus.PendingReview)
+                    if (rec.Decision == DecisionStatus.Absent || rec.Decision == DecisionStatus.Rejected || rec.Decision == DecisionStatus.PendingReview)
                         consecutiveAbsent++;
                     else
                         break;
@@ -89,9 +116,20 @@ namespace SmartAttendance.Application.AppServices
                 OverallAttendanceRate = (float)Math.Round(overallRate, 1),
                 PendingReviewsCount = pendingReviewsCount,
                 RiskAlerts = riskAlerts,
-                RecentSessions = recentSessions
+                RecentSessions = recentSessions,
+                WeeklyHeatmap = weeklyHeatmap
             };
         }
+
+        private static string GetVietnameseDayName(DayOfWeek day) => day switch
+        {
+            DayOfWeek.Monday => "Thứ 2",
+            DayOfWeek.Tuesday => "Thứ 3",
+            DayOfWeek.Wednesday => "Thứ 4",
+            DayOfWeek.Thursday => "Thứ 5",
+            DayOfWeek.Friday => "Thứ 6",
+            DayOfWeek.Saturday => "Thứ 7",
+            _ => "CN"
+        };
     }
 }
-

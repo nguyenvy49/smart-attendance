@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Send
 } from 'lucide-react';
-import { API_BASE_URL, getApiBaseUrl } from '@/lib/api';
+import { API_BASE_URL, getApiBaseUrl, getAuthHeaders } from '@/lib/api';
 import { useToast } from '@/components/common/Toast';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -35,9 +35,13 @@ export default function ReportsPage() {
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/sessions/${sessionId}/send-alerts`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ sessionId }),
       });
+      if (res.status === 401 || res.status === 403) {
+        error('Yêu cầu đăng nhập', 'Vui lòng đăng nhập tài khoản Giảng viên/Admin để gửi cảnh báo.');
+        return;
+      }
       const data = await res.json();
       if (res.ok) {
         success('Đã gửi cảnh báo học vụ', data.message || `Đã gửi thông báo thành công.`);

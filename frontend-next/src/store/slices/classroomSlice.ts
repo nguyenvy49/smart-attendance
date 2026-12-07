@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { Classroom, CreateClassroomDto, getErrorMessage } from '@/types';
-import { getApiBaseUrl } from '@/lib/api';
+import { getApiBaseUrl, getAuthHeaders } from '@/lib/api';
 
 interface ClassroomState {
   items: Classroom[];
@@ -37,9 +37,12 @@ export const createClassroom = createAsyncThunk<Classroom, CreateClassroomDto, {
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/classrooms`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(dto),
       });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Vui lòng đăng nhập tài khoản Giảng viên/Admin để tạo lớp học.');
+      }
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(data.message || 'Không thể tạo lớp học');
