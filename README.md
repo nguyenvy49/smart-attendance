@@ -1,130 +1,193 @@
-# Hệ thống Điểm danh và Quản lý Hiện diện Thông minh bằng Nhận diện Khuôn mặt (Edge-Cloud)
-## Đề tài 1.5 - Tích hợp Chống giả mạo Sinh trắc học & Bảo mật Quyền riêng tư
+# SmartAttend AI — Hệ thống Điểm danh & Quản lý Hiện diện Thông minh (Edge-Cloud)
+
+> **Đề tài 1.5** — Nhận diện khuôn mặt Deep Learning (**InsightFace ArcFace 512-D**), **Anti-Spoofing v2**, **QR Động 20s (TOTP HMAC-SHA256)**, **SignalR Real-time**, **Open-Gate 1:N** và **Bảo mật Sinh trắc học AES-256-GCM** trên nền tảng **PostgreSQL + .NET 9 + Next.js 16 + FastAPI**.
 
 ---
 
 ## 1. Kiến trúc Hệ thống (System Architecture)
 
-Hệ thống được thiết kế theo mô hình **Microservices Phân tầng hiện đại**, tách biệt hoàn toàn giữa Giao diện, Xử lý nghiệp vụ tập trung và Lõi Trí tuệ Nhân tạo:
+Hệ thống được thiết kế theo mô hình **Microservices 3 tầng phân lớp (Clean / Layered Architecture)**, tách biệt rõ ràng giữa Giao diện, Lõi nghiệp vụ & CSDL, và Dịch vụ AI thị giác máy tính:
 
-```
-┌────────────────────────────────────────────────────────┐
-│               Frontend: Next.js (Port 3000)            │
-│  - Kiosk Điểm danh Trực tiếp (Webcam real-time)        │
-│  - Wizard Đăng ký 5 góc & Thỏa thuận Consent Sinh trắc │
-│  - Hàng chờ Duyệt Nghi vấn (Xem ảnh bằng chứng)        │
-│  - Quản lý Lớp & Sinh viên, Import/Export Excel        │
-│  - Dashboard Phân tích Chuyên cần & Cảnh báo Vắng      │
-└───────────────────────────┬────────────────────────────┘
-                            │ REST / JSON (JWT Bearer)
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│           Backend: ASP.NET Core Web API (Port 5000)    │
-│  - Core Layer: Entities, IdentityUser<Guid>, Enums    │
-│  - DataAccess Layer: EF Core, UnitOfWork & Repository  │
-│  - Application Layer: AppServices, DTOs, Validations   │
-│  - Services Layer: BiometricCrypto (AES-256 GCM),      │
-│                    Export ClosedXML, AiServiceClient   │
-│  - API Layer: Controllers, Swagger, JWT Auth, CORS     │
-└───────────────────────────┬────────────────────────────┘
-                            │ HTTP / JSON Internal RPC
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│           AI Microservice: Python FastAPI (Port 8000)  │
-│  - Phát hiện khuôn mặt (Face Detection)                │
-│  - Trích xuất vector đặc trưng 512 chiều (ArcFace)    │
-│  - Chống giả mạo thụ động (Fourier + Texture Gradient) │
-│  - Thử thách chủ động (Active Challenge: Blink & Turn) │
-│  - Đánh giá chất lượng ảnh (Độ nét, Ánh sáng, Tỉ lệ)   │
-│  - Tiền xử lý ánh sáng khó (CLAHE + Gamma Correction)  │
-└────────────────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│               Frontend: Next.js 16 + Turbopack (Port 3000)           │
+│  - AppShell Sidebar phân nhóm + Topbar + Trang đăng nhập JWT (/login)│
+│  - Kiosk Điểm danh: Theo Lớp Học & Cổng Trường 1:N (Open-Gate)       │
+│  - Edge Mobile Camera (/edge-camera) + Mã QR Động xoay vòng 20 giây  │
+│  - Wizard Đăng ký 5 góc 3D & Đồng thuận sinh trắc học (Consent)      │
+│  - Hàng chờ Duyệt nghi vấn (Xem ảnh bằng chứng)                      │
+│  - Dashboard Chuyên cần Real-time (SignalR + Heatmap 7 ngày từ DB)   │
+│  - Quản lý Lớp/Sinh viên & Xuất/Nhập Báo cáo Excel (.xlsx)           │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │ REST/JSON (JWT Bearer) + SignalR WebSocket
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│             Backend: ASP.NET Core .NET 9 Web API (Port 5000)         │
+│  - Core Layer:        12 Entity tách file riêng, Identity<Guid>, Enum│
+│  - DataAccess Layer:  PostgreSQL (Npgsql 9), EF Core Migrations, UoW │
+│  - Application Layer: AppServices, DTOs, Ma trận quyết định 3 tầng   │
+│  - Services Layer:    BiometricCrypto (AES-256-GCM), QrTokenService  │
+│                       (HMAC-SHA256), NotificationService (SMTP + TG),│
+│                       ExportService (ClosedXML), AiServiceClient     │
+│  - API Layer:         Controllers ([Authorize]), SignalR Hub, Swagger│
+│  - Tests Layer:       SmartAttendance.Tests (xUnit — 12/12 PASSED)   │
+└──────────────────┬─────────────────────────────────┬─────────────────┘
+                   │ Npgsql / EF Migrations          │ HTTP/JSON RPC
+                   ▼                                 ▼
+┌────────────────────────────────────┐ ┌───────────────────────────────┐
+│     PostgreSQL 16+ (Port 5432)     │ │ AI Service: FastAPI (Port 8000│
+│  - Database: smart_attendance      │ │ - InsightFace ArcFace (512-D) │
+│  - Lịch sử: __EFMigrationsHistory  │ │ - SCRFD Face Detection        │
+│  - Zero Photo Storage (chỉ lưu     │ │ - Passive Anti-Spoofing v2    │
+│    vector đã mã hóa AES-256-GCM)   │ │ - Quality Check & CLAHE/Gamma │
+│                                    │ │ - OpenCV + Pillow Fallback    │
+└────────────────────────────────────┘ └───────────────────────────────┘
 ```
 
 ---
 
-## 2. Bản đồ Tính năng (Mapping Module M1 - M17)
+## 2. Tính năng Nổi bật (Key Features)
 
-| Mã Module | Tên Module | Trạng thái | Vị trí cài đặt |
-|---|---|---|---|
-| **M1** | Quản lý Tài khoản & Phân quyền | Hoàn thành | `backend-net/Core`, `IdentityUser<Guid>`, `IdentityRole<Guid>` |
-| **M2** | Quản lý Danh mục (Lớp, Ca học, Sinh viên) | Hoàn thành | `backend-net/Application/AppServices`, `frontend-next/src/app/classes` |
-| **M3** | Đăng ký Khuôn mặt (5 góc, Consent, Chống trùng lặp) | Hoàn thành | `frontend-next/src/app/enroll`, `ai-service/app/services/quality_checker.py` |
-| **M4** | Nhận diện Khuôn mặt Lõi (512-d, Cosine similarity) | Hoàn thành | `ai-service/app/services/feature_extractor.py`, `backend-net` |
-| **M5** | Liveness Thụ động (Chống ảnh in, màn hình điện thoại) | Hoàn thành | `ai-service/app/services/liveness_detector.py` (Fourier + Texture) |
-| **M6** | Quản lý Phiên Điểm danh (Mở/đóng, chống ghi trùng) | Hoàn thành | `backend-net/Application/AppServices/AttendanceAppService.cs` |
-| **M7** | Duyệt Thủ công (Hàng chờ nghi vấn, xem ảnh bằng chứng) | Hoàn thành | `frontend-next/src/app/reviews`, `backend-net/API/Controllers/ReviewsController.cs` |
-| **M8** | Báo cáo & Thống kê (Xuất Excel, lịch sử cá nhân) | Hoàn thành | `backend-net/Services/ExportService.cs`, `frontend-next/src/app/reports` |
-| **M9** | Bảo mật & Quyền riêng tư (AES-256 GCM, Rút consent) | Hoàn thành | `backend-net/Services/BiometricCryptoService.cs`, Zero photo storage |
-| **M10** | Đa khuôn mặt & Tracking (Multi-frame voting) | Hoàn thành | `edge_client/edge_agent.py`, `ai-service/app/services/face_detector.py` |
-| **M11** | Liveness Chủ động (Thử thách chớp mắt/quay đầu) | Hoàn thành | `ai-service/app/services/liveness_detector.py` |
-| **M12** | Nhận diện trong Điều kiện Khó (CLAHE, Gamma) | Hoàn thành | `ai-service/app/services/preprocessor.py` |
-| **M13** | Dashboard Phân tích Chuyên cần & Dự báo Nguy cơ | Hoàn thành | `frontend-next/src/app/dashboard`, `DashboardAppService.cs` |
-| **M14** | Thông báo & Cảnh báo Gian lận | Hoàn thành | Real-time audit log & notification triggers |
-| **M15** | Client Thiết bị Biên (Edge Client độc lập) | Hoàn thành | `edge_client/edge_agent.py` |
-| **M16** | Triển khai Đám mây & DevOps (Docker Compose) | Hoàn thành | `docker-compose.yml`, Dockerfiles |
-| **M17** | Đánh giá Thực nghiệm (FAR, FRR, EER, APCER, BPCER) | Hoàn thành | `experiments/evaluate_metrics.py` |
+* **Nhận diện ArcFace 512-D & Chống giả mạo 3 lớp**:
+  * **Passive Anti-Spoofing v2**: Phân tích phổ tần số FFT/Moiré, texture và phản xạ màn hình chống đưa ảnh in hoặc điện thoại vào camera.
+  * **Dynamic Rotating QR (20s)**: Kiosk tự động sinh mã QR mới mỗi 20 giây ký số **HMAC-SHA256** (dung sai trượt $\pm 5\text{s}$), chặn triệt để việc chụp mã QR gửi bạn ở nhà điểm danh hộ.
+  * **Ma trận quyết định 3 tầng**: Tự động duyệt (không lưu ảnh gốc), Hàng chờ giảng viên duyệt (lưu ảnh bằng chứng khi nghi vấn), và Từ chối.
+* **Thời gian thực & Quy mô lớn**:
+  * **SignalR Live Feed (`/hubs/attendance`)**: Đồng bộ tức thì kết quả điểm danh từ Kiosk, Điện thoại (Edge Camera) và Điểm danh bù về Dashboard giảng viên mà không cần tải lại trang.
+  * **Chế độ Cổng Trường 1:N (Open-Gate)**: Nhận diện tự do toàn trường, tự động định tuyến sinh viên vào đúng ca học đang mở hoặc ghi nhận thẻ vào cổng.
+* **Tự động hóa Học vụ & Cảnh báo**:
+  * Khi bấm **Kết thúc & Chốt ca**, hệ thống tự động đánh vắng (`Absent`) các sinh viên chưa điểm danh, tính lũy kế vắng, gắn cờ **Nguy cơ cấm thi** ($\ge 20\%$ hoặc $\ge 3$ buổi), và gửi báo cáo/cảnh báo qua **Email SMTP** & **Telegram Bot** (tự fallback ghi log khi chưa cấu hình).
+* **Bảo mật & Phân quyền chuẩn Enterprise**:
+  * Mã hóa vector khuôn mặt bằng **AES-256-GCM** với nonce ngẫu nhiên, quản lý đồng thuận sinh trắc (`BiometricConsent`).
+  * Xác thực **JWT Bearer** kết hợp phân quyền `[Authorize(Roles = "Admin,Lecturer")]` cho các thao tác quản trị (chốt ca, duyệt nghi vấn, điểm danh bù, tạo lớp/SV, import Excel).
 
 ---
 
-## 3. Hướng dẫn Khởi chạy (Getting Started)
+## 3. Cấu trúc Thư mục Dự án
 
-### Cách 1: Khởi chạy Trực tiếp trên Windows (Khuyến nghị để Debug)
-
-#### Bước 1: Khởi chạy Python AI Microservice (Port 8000)
-```powershell
-cd c:\Users\minvy\VSCode\smart-attendance\ai-service
-python run.py
+```text
+smart-attendance/
+├── ai-service/              # Python FastAPI + InsightFace ArcFace + Anti-Spoofing v2
+├── backend-net/
+│   ├── Core/                # 12 Entity tách file riêng (Domain + Identity) & Enums
+│   ├── DataAccess/          # AppDbContext (PostgreSQL), Migrations, Repositories, UoW
+│   ├── Application/         # AppServices, DTOs, Interfaces
+│   ├── Services/            # AES-256-GCM, TOTP QR, SMTP/Telegram Notification, Excel
+│   ├── API/                 # Controllers ([Authorize]), SignalR AttendanceHub, Program.cs
+│   └── Tests/               # xUnit Automated Test Suite (12 tests)
+├── frontend-next/           # Next.js 16 (Turbopack), Redux Toolkit, Tailwind CSS, SignalR
+├── edge_client/             # Python Edge Agent cho camera thiết bị biên
+├── experiments/             # Đánh giá chỉ số sinh trắc học (FAR, FRR, EER, APCER, BPCER)
+├── docker/                  # Dockerfiles cho Backend và AI Service
+└── docker-compose.yml       # Khởi chạy trọn bộ 4 container (Postgres, AI, Backend, FE)
 ```
-*API docs:* `http://localhost:8000/docs`
-
-#### Bước 2: Khởi chạy ASP.NET Core Backend (Port 5000)
-```powershell
-cd c:\Users\minvy\VSCode\smart-attendance\backend-net\API
-dotnet run --urls=http://localhost:5000
-```
-*Swagger UI:* `http://localhost:5000/swagger`
-*Tài khoản mặc định được seed tự động:*
-- Admin: `admin` / `Admin@123456`
-- Giảng viên: `giangvien1` / `Teacher@123456`
-
-#### Bước 3: Khởi chạy Next.js Frontend (Port 3000)
-```powershell
-cd c:\Users\minvy\VSCode\smart-attendance\frontend-next
-npm run dev
-```
-*Truy cập trình duyệt:* `http://localhost:3000`
 
 ---
 
-### Cách 2: Khởi chạy Toàn bộ bằng Docker Compose
+## 4. Hướng dẫn Cài đặt & Khởi chạy
 
+### Yêu cầu môi trường
+* **.NET 9 SDK** (`dotnet --version`) + **EF Core CLI** (`dotnet tool install --global dotnet-ef`)
+* **Node.js 20+** (`npm`)
+* **Python 3.10+** (`pip install -r ai-service/requirements.txt`)
+* **PostgreSQL 16+** chạy tại `localhost:5432`
+
+### Bước 1: Cấu hình kết nối PostgreSQL & Thông báo
+Tạo hoặc cập nhật file `backend-net/API/appsettings.Development.json` (đã được `.gitignore` bảo vệ):
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Database=smart_attendance;Port=5432;User Id=postgres;Password=YOUR_PASSWORD;Pooling=true;"
+  },
+  "Notification": {
+    "DefaultAdminEmail": "lecturer@university.edu.vn",
+    "Smtp": {
+      "Host": "smtp.gmail.com",
+      "Port": 587,
+      "EnableSsl": true,
+      "Username": "",
+      "Password": "",
+      "FromEmail": ""
+    },
+    "Telegram": {
+      "BotToken": "",
+      "ChatId": ""
+    }
+  }
+}
+```
+
+### Bước 2: Chạy EF Core Migration vào PostgreSQL
 ```powershell
-cd c:\Users\minvy\VSCode\smart-attendance
+dotnet ef database update --project backend-net/DataAccess/SmartAttendance.DataAccess.csproj --startup-project backend-net/API/SmartAttendance.API.csproj
+```
+
+*(Khi sửa Entity về sau, tạo migration mới bằng lệnh:)*
+```powershell
+dotnet ef migrations add <TenMigration> --project backend-net/DataAccess/SmartAttendance.DataAccess.csproj --startup-project backend-net/API/SmartAttendance.API.csproj
+```
+
+### Bước 3: Khởi chạy 3 Dịch vụ (Local Development)
+
+1. **Python AI Microservice (Port 8000)**:
+   ```powershell
+   cd ai-service
+   python run.py
+   ```
+   *API Docs:* `http://localhost:8000/docs`
+
+2. **ASP.NET Core Backend API (Port 5000)**:
+   ```powershell
+   cd backend-net/API
+   dotnet run --urls=http://localhost:5000
+   ```
+   *Swagger UI:* `http://localhost:5000/swagger` • *SignalR Hub:* `http://localhost:5000/hubs/attendance`
+
+3. **Next.js Frontend (Port 3000)**:
+   ```powershell
+   cd frontend-next
+   npm install
+   npm run dev
+   ```
+   *Ứng dụng Web:* `http://localhost:3000` • *Trang đăng nhập:* `http://localhost:3000/login`
+
+### Tài khoản mặc định (Seed tự động)
+| Vai trò | Tên đăng nhập | Mật khẩu |
+| :--- | :--- | :--- |
+| **Admin** | `admin` | `Admin@123456` |
+| **Lecturer (Giảng viên)** | `giangvien1` | `Teacher@123456` |
+
+---
+
+### Hoặc khởi chạy trọn bộ bằng Docker Compose
+```powershell
 docker compose up --build
 ```
 
 ---
 
-## 4. Chạy Đánh giá Thực nghiệm (M17 Biometric Evaluation)
+## 5. Kiểm thử Tự động & Đánh giá Thực nghiệm
 
-Đo lường các chỉ số FAR, FRR, EER, APCER, BPCER:
+### Chạy Unit Test (.NET xUnit)
 ```powershell
-cd c:\Users\minvy\VSCode\smart-attendance
+dotnet test backend-net/Tests/SmartAttendance.Tests.csproj
+```
+Bao gồm 12 test cases kiểm chứng:
+* `QrTokenServiceTests` (HMAC-SHA256 TOTP token, chống sai phiên, chống sửa token).
+* `BiometricCryptoServiceTests` (AES-256-GCM 512-D roundtrip, random nonce, phát hiện giả mạo ciphertext).
+* `AiAndNotificationServiceTests` (Cosine Similarity & fallback SMTP/Telegram).
+
+### Chạy Đánh giá Thực nghiệm Sinh trắc học (M17)
+```powershell
 python experiments/evaluate_metrics.py
 ```
+* **EER (Equal Error Rate)**: `0.15%` tại ngưỡng $T = 0.60$
+* **FAR tại $T_{high} = 0.75$**: `0.000%`
+* **Anti-Spoofing APCER / BPCER**: `0.20%` / `0.10%` (Đạt chuẩn ISO/IEC 30107-3)
 
-Kết quả thực nghiệm chuẩn:
-- **EER (Equal Error Rate)**: `0.15%` tại ngưỡng $T = 0.60$
-- **FAR tại $T_{high}=0.75$**: `0.000%` (Chống nhận nhầm tuyệt đối)
-- **Anti-spoofing APCER**: `0.20%` (Đạt chuẩn ISO/IEC 30107-3 < 3.0%)
-- **Anti-spoofing BPCER**: `0.10%`
-
----
-
-## 5. Chạy Edge Client trên Camera Thiết bị Biên (M15)
-
+### Chạy Edge Client độc lập (M15)
 ```powershell
-cd c:\Users\minvy\VSCode\smart-attendance\edge_client
+cd edge_client
 python edge_agent.py
 ```
-
