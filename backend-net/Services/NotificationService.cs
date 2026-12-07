@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mail;
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartAttendance.Application.DTOs;
@@ -97,15 +98,17 @@ Bạn đã vắng mặt trong buổi học môn '{subjectName}' ngày {sessionDa
 
         private async Task<bool> TrySendSmtpEmailAsync(string toEmail, string subject, string body)
         {
-            var host = _config["Notification:Smtp:Host"];
-            var username = _config["Notification:Smtp:Username"];
-            var password = _config["Notification:Smtp:Password"];
-            var fromEmail = _config["Notification:Smtp:FromEmail"] ?? username;
+            var host = _config["Notification:Smtp:Host"]?.Trim();
+            var username = _config["Notification:Smtp:Username"]?.Trim();
+            var password = _config["Notification:Smtp:Password"]?.Trim();
+            var configuredFrom = _config["Notification:Smtp:FromEmail"]?.Trim();
+            var fromEmail = string.IsNullOrWhiteSpace(configuredFrom) ? username : configuredFrom;
             var port = int.TryParse(_config["Notification:Smtp:Port"], out var p) ? p : 587;
             var enableSsl = !bool.TryParse(_config["Notification:Smtp:EnableSsl"], out var ssl) || ssl;
 
             if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             {
+                _logger.LogInformation("[NotificationService - SMTP] Skipped real SMTP (Host/Username/Password not configured).");
                 return false;
             }
 
@@ -113,18 +116,31 @@ Bạn đã vắng mặt trong buổi học môn '{subjectName}' ngày {sessionDa
             {
                 using var client = new SmtpClient(host, port)
                 {
+                    DeliveryMethod = SmtpDeliveryMethod.Network,
+                    UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(username, password),
                     EnableSsl = enableSsl,
-                    Timeout = 10000
+                    Timeout = 15000
                 };
-                using var mail = new MailMessage(fromEmail!, toEmail, subject, body);
+
+                using var mail = new MailMessage
+                {
+                    From = new MailAddress(fromEmail!, "SmartAttend AI", Encoding.UTF8),
+                    Subject = subject,
+                    SubjectEncoding = Encoding.UTF8,
+                    Body = body,
+                    BodyEncoding = Encoding.UTF8,
+                    IsBodyHtml = false
+                };
+                mail.To.Add(toEmail);
+
                 await client.SendMailAsync(mail);
-                _logger.LogInformation("[NotificationService - SMTP] Sent email to {Recipient} successfully.", toEmail);
+                _logger.LogInformation("[NotificationService - SMTP] Sent email to {Recipient} successfully via {Host}:{Port}.", toEmail, host, port);
                 return true;
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "[NotificationService - SMTP] Failed to send email to {Recipient}.", toEmail);
+                _logger.LogWarning(ex, "[NotificationService - SMTP] Failed to send email to {Recipient} via {Host}:{Port}.", toEmail, host, port);
                 return false;
             }
         }
